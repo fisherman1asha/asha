@@ -1,5 +1,4 @@
 import AppKit
-import CryptoKit
 import UserNotifications
 
 // Watchers: pages Asha checks on a timer while it's open, with a notification
@@ -17,6 +16,11 @@ struct AshaWatcher: Codable, Equatable {
     var lastHash: String?
     var lastMatch: Bool?
     var lastNotice: String?
+    // Seen through the user's own sign-ins, in a view of its own.
+    var signedIn: Bool?
+    var askedSignIn: Bool?
+    // false waits for the report; watchers made before there was one tell at once.
+    var atOnce: Bool?
 }
 
 final class AshaWatchers: NSObject, UNUserNotificationCenterDelegate {
@@ -54,7 +58,9 @@ final class AshaWatchers: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func remove(_ id: String) -> Bool {
+        guard !id.isEmpty else { return false }
         let count = watchers.count
+        for watcher in watchers where watcher.id.hasPrefix(id) { try? FileManager.default.removeItem(at: Self.page(watcher.id)) }
         watchers.removeAll { $0.id == id || $0.id.hasPrefix(id) }
         save()
         return watchers.count != count
@@ -72,34 +78,63 @@ final class AshaWatchers: NSObject, UNUserNotificationCenterDelegate {
     private func check(_ id: String) {
         guard let watcher = watchers.first(where: { $0.id == id }), let url = URL(string: watcher.url) else { return }
         checking.insert(id)
+        if watcher.signedIn == true {
+            AshaPageLook.read(url) { [weak self] look in
+                switch look {
+                case let .lines(lines): self?.finish(id, lines: lines)
+                case .signIn: self?.finish(id, lines: nil, asksSignIn: true)
+                case .nothing: self?.finish(id, lines: nil)
+                }
+            }
+            return
+        }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
         request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15", forHTTPHeaderField: "User-Agent")
-        URLSession.shared.dataTask(with: request) { [weak self] data, _, _ in
-            let page = data.map { Self.visibleText(String(decoding: $0, as: UTF8.self)) }
-            DispatchQueue.main.async { self?.finish(id, page: page) }
+        URLSession.shared.dataTask(with: request) { [weak self] data, response, _ in
+            // An error page is not the page: a site that is down for a minute is no news.
+            let fine = (response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false
+            let lines = fine ? data.map { AshaPageNews.lines(html: String(decoding: $0.prefix(4_000_000), as: UTF8.self)) } : nil
+            DispatchQueue.main.async { self?.finish(id, lines: lines?.isEmpty == true ? nil : lines) }
         }.resume()
     }
 
-    private func finish(_ id: String, page: String?) {
+    // The page as it was at the last look, to tell what is new on it.
+    private static var pages: URL { AshaAgentServer.folder.appendingPathComponent("Watching", isDirectory: true) }
+    private static func page(_ id: String) -> URL { pages.appendingPathComponent(id + ".txt") }
+
+    private func finish(_ id: String, lines: [String]?, asksSignIn: Bool = false) {
         checking.remove(id)
         guard let index = watchers.firstIndex(where: { $0.id == id }) else { return }
         var watcher = watchers[index]
         watcher.lastCheck = Date()
         defer { watchers[index] = watcher; save() }
-        guard let page else { return }
-        let hash = SHA256.hash(data: Data(page.utf8)).map { String(format: "%02x", $0) }.joined()
+        if asksSignIn, watcher.askedSignIn != true { happened(&watcher, ashaText("The page asks to sign in, so I can't look at it.")) }
+        watcher.askedSignIn = asksSignIn
+        guard let lines else { return }
         switch watcher.mode {
         case .changes:
-            if let last = watcher.lastHash, last != hash { notify(watcher, ashaText("The page changed.")) }
+            let file = Self.page(id)
+            if let old = try? String(contentsOf: file, encoding: .utf8) {
+                let news = AshaPageNews.changes(from: AshaPageNews.lines(text: old), to: lines)
+                if !news.isEmpty { happened(&watcher, news.joined(separator: "\n")) }
+            }
+            try? FileManager.default.createDirectory(at: Self.pages, withIntermediateDirectories: true)
+            try? Data(lines.joined(separator: "\n").utf8).write(to: file, options: .atomic)
         case .appears, .disappears:
-            let found = page.range(of: watcher.text, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+            let found = lines.joined(separator: " ").range(of: watcher.text, options: [.caseInsensitive, .diacriticInsensitive]) != nil
             let match = watcher.mode == .appears ? found : !found
             if match, watcher.lastMatch != true {
-                notify(watcher, watcher.mode == .appears ? ashaText("“%@” is on the page now.", watcher.text) : ashaText("“%@” is gone from the page.", watcher.text))
+                happened(&watcher, watcher.mode == .appears ? ashaText("“%@” is on the page now.", watcher.text) : ashaText("“%@” is gone from the page.", watcher.text))
             }
             watcher.lastMatch = match
         }
-        watcher.lastHash = hash
+    }
+
+    // Everything goes into the report; what can't wait is told at once as well.
+    private func happened(_ watcher: inout AshaWatcher, _ what: String) {
+        AshaReport.shared.add(AshaReportEvent(date: Date(), label: watcher.label, url: watcher.url, what: what))
+        watcher.lastNotice = String(what.prefix(200))
+        if watcher.atOnce != false { notify(watcher, String(what.prefix(200))) }
     }
 
     private func notify(_ watcher: AshaWatcher, _ body: String) {
@@ -109,7 +144,6 @@ final class AshaWatchers: NSObject, UNUserNotificationCenterDelegate {
         content.sound = .default
         content.userInfo = ["url": watcher.url]
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
-        if let index = watchers.firstIndex(where: { $0.id == watcher.id }) { watchers[index].lastNotice = body }
     }
 
     // A notice opens its page in Asha.
@@ -127,17 +161,6 @@ final class AshaWatchers: NSObject, UNUserNotificationCenterDelegate {
         done([.banner, .sound])
     }
 
-    static func visibleText(_ html: String) -> String {
-        var text = html
-        for pattern in ["(?is)<script\\b.*?</script>", "(?is)<style\\b.*?</style>", "(?is)<!--.*?-->", "(?s)<[^>]+>"] {
-            text = text.replacingOccurrences(of: pattern, with: " ", options: .regularExpression)
-        }
-        for (entity, value) in ["&nbsp;": " ", "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&#39;": "'"] {
-            text = text.replacingOccurrences(of: entity, with: value)
-        }
-        return text.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
-    }
-
     // The watcher tool.
     func handle(_ arguments: [String: Any]) -> (ok: Bool, text: String) {
         switch arguments["action"] as? String ?? "list" {
@@ -148,8 +171,11 @@ final class AshaWatchers: NSObject, UNUserNotificationCenterDelegate {
             guard mode == .changes || !text.isEmpty else { return (false, "text is needed for appears and disappears.") }
             let label = (arguments["label"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? URL(string: url)?.host ?? url
             let minutes = (arguments["minutes"] as? NSNumber)?.intValue ?? 15
-            let watcher = add(AshaWatcher(url: url, label: label, mode: mode, text: text, minutes: minutes))
-            return (true, "Watching \(url) every \(watcher.minutes) min (id \(watcher.id.prefix(8))). It checks while Asha is open and notifies the user.")
+            let signedIn = (arguments["signed_in"] as? NSNumber)?.boolValue ?? false
+            let atOnce = (arguments["tell"] as? String).map { $0 == "now" } ?? (mode != .changes)
+            // A whole page with its scripts is heavier than its HTML, so it is looked at less often.
+            let watcher = add(AshaWatcher(url: url, label: label, mode: mode, text: text, minutes: signedIn ? max(10, minutes) : minutes, signedIn: signedIn, atOnce: atOnce))
+            return (true, "Watching \(url) every \(watcher.minutes) min (id \(watcher.id.prefix(8))). It checks while Asha is open and tells the user \(atOnce ? "at once and in the daily report" : "in the daily report, at \(AshaReport.shared.hour):00").")
         case "remove":
             return remove(arguments["id"] as? String ?? "") ? (true, "Removed.") : (false, "No watcher with that id.")
         default:

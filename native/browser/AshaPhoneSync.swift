@@ -167,6 +167,7 @@ final class AshaPhoneChat {
         let backend = own.flatMap { $0.provider == nil ? $0 : nil } ?? .claude
         if backend != own { record.session = nil }
         record.backend = backend.rawValue
+        let before = AshaReport.context(record)
         record.turns.append(AshaChatTurn(kind: .user, text: text))
         record.updated = Date()
         AshaChatHistory.save(record)
@@ -174,7 +175,7 @@ final class AshaPhoneChat {
         answerText = ""
         answerTurn = nil
         setAnswering(request.chat)
-        let prompt = text + "\n\n(Sent from the user's iPhone through Asha. They see your answer as plain text on the phone, not the browser on this Mac.)"
+        let prompt = before + text + "\n\n(Sent from the user's iPhone through Asha. They see your answer as plain text on the phone, not the browser on this Mac.)"
         do {
             run = try AshaChatRun(backend: backend, prompt: prompt, session: record.session, tab: nil) { [weak self] event in self?.handle(event) }
         } catch {

@@ -61,9 +61,13 @@ final class AshaLettersView: NSView, WKScriptMessageHandler, WKNavigationDelegat
             web.topAnchor.constraint(equalTo: topAnchor), web.bottomAnchor.constraint(equalTo: bottomAnchor),
             web.leadingAnchor.constraint(equalTo: leadingAnchor), web.trailingAnchor.constraint(equalTo: trailingAnchor)
         ])
+        if !web.takesTyping { NotificationCenter.default.addObserver(self, selector: #selector(reported), name: AshaReport.changed, object: nil) }
         load()
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    // The report came while the start page was open.
+    @objc private func reported() { if window != nil { call("report", AshaReport.shared.page()) } }
 
     private func load() {
         loaded = false
@@ -118,6 +122,7 @@ final class AshaLettersView: NSView, WKScriptMessageHandler, WKNavigationDelegat
     private static func homeSetup() -> [String: Any] {
         let palette = AshaThemeStore.shared.selected.palette
         return ["mode": "home", "language": AshaLanguage.current.rawValue, "name": userName, "sources": [String](),
+                "report": AshaReport.shared.page(),
                 "colors": ["bg": "transparent", "ink": css(palette.text), "dim": css(palette.secondary)]]
     }
 
@@ -129,13 +134,16 @@ final class AshaLettersView: NSView, WKScriptMessageHandler, WKNavigationDelegat
 
     // One pigeon moves from tab to tab, so a new tab costs no new process. A second
     // window showing the start page at the same time gets its own.
-    static func homePage() -> AshaLettersView? {
+    static func homePage(isPrivate: Bool) -> AshaLettersView? {
+        var setup = homeSetup()
+        // A private window tells nothing about what the user follows.
+        if isPrivate { setup["report"] = ["kind": "hidden"] }
         if let home, home.window == nil {
             home.removeFromSuperview()
-            home.dress(homeSetup())
+            home.dress(setup)
             return home
         }
-        let made = AshaLettersView(homeSetup())
+        let made = AshaLettersView(setup)
         if home == nil { home = made }
         return made
     }

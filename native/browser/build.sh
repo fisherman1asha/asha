@@ -68,10 +68,14 @@ xcrun swiftc \
   "$SCRIPT_DIR/AshaReader.swift" \
   "$SCRIPT_DIR/AshaReaderCheck.swift" \
   "$SCRIPT_DIR/AshaReaderJudge.swift" \
+  "$SCRIPT_DIR/AshaQuietModel.swift" \
+  "$SCRIPT_DIR/AshaPageNews.swift" \
+  "$SCRIPT_DIR/AshaReport.swift" \
   "$SCRIPT_DIR/AshaFastFullscreen.swift" \
   "$SCRIPT_DIR/AshaContentBlocker.swift" \
   "$SCRIPT_DIR/AshaSessionStore.swift" \
   "$SCRIPT_DIR/AshaSessionCookies.swift" \
+  "$SCRIPT_DIR/AshaPasskeys.swift" \
   "$SCRIPT_DIR/AshaPasswordStore.swift" \
   "$SCRIPT_DIR/AshaPasswordAutofill.swift" \
   "$SCRIPT_DIR/AshaPasswordsPage.swift" \

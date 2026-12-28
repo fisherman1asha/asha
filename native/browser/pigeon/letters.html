@@ -36,6 +36,12 @@ kbd{font:inherit;display:inline-block;min-width:5ch;color:var(--dim)}
 #home label span{white-space:pre;overflow:hidden;text-overflow:ellipsis;direction:ltr}#home label span.dim{color:var(--dim)}
 #home input{position:absolute;inset:0;width:100%;opacity:0;font-size:17px;border:0}
 #home small{font-size:14px;color:var(--dim);min-height:1.6em}
+#rep{width:min(680px,100%);margin-top:6px;font-size:15px;text-align:left}
+#rep p{font-size:14px;color:var(--dim);text-align:center}
+#rep button{font:inherit;color:inherit;background:none;border:0;border-radius:8px;display:flex;gap:1ch;width:100%;padding:7px 10px;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+#rep button::before{content:"\2192";color:var(--dim);flex:none}#rep button:hover{background:color-mix(in srgb,var(--ink) 7%,transparent)}#rep button:focus-visible{outline:2px solid var(--ink)}
+#rep button.ask{justify-content:center;color:var(--dim);font-size:14px;min-height:44px;align-items:center}#rep button.ask::before{content:none}
+@media(max-width:600px){#rep button{min-height:44px;align-items:center}}
 #again{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);font:inherit;font-size:15px;background:none;border:0;color:var(--ink);min-height:44px;padding:0 14px;cursor:pointer;text-decoration:underline;text-underline-offset:4px}
 [hidden]{display:none!important}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -47,7 +53,7 @@ kbd{font:inherit;display:inline-block;min-width:5ch;color:var(--dim)}
 <div id="term"><div id="log" role="log" aria-live="polite"></div><div id="line" hidden><span id="echo"></span><b class="caret"></b><input id="in" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></div></div>
 <button id="skip"></button>
 <div id="bar"><b class="caret"></b><i id="where"></i></div>
-<div id="home"><label><b class="caret" id="hc"></b><span id="typed"></span><input id="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"></label><small id="hint"></small></div>
+<div id="home"><label><b class="caret" id="hc"></b><span id="typed"></span><span id="ghost" class="dim"></span><input id="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"></label><small id="hint"></small><div id="rep"></div></div>
 <button id="again" hidden>ещё раз</button>
 <script>
 {
@@ -56,7 +62,7 @@ const host = self.webkit?.messageHandlers?.asha, setup = self.ASHA || { language
 const tell = (type, value) => host?.postMessage({ type, value });
 const $ = id => document.getElementById(id), still = matchMedia("(prefers-reduced-motion:reduce)").matches;
 const T = {
-  ru: { skip: "пропустить", hi: "привет. я голубь.", lives: "живу в этом браузере. аренду не плачу.", duck: "поиск тут не гугл, а duckduckgo.", name: "как тебя зовут?", look: n => `${n}. смотри, из чего я теперь сделан.`,
+  ru: { skip: "пропустить", hi: "привет. я голубь.", lives: "живу в этом браузере. аренду не плачу.", duck: "поиск тут не гугл, а duckduckgo.", away: t => `доклад, ${t}`, quiet: t => `проверил в ${t}. тихо.`, watch: "за чем присмотреть?", sample: "пример доклада", samples: ["на github ответили на твой вопрос", "билеты киев — париж подешевели: 89 € → 71 €", "гугл не звонил"], name: "как тебя зовут?", look: n => `${n}. смотри, из чего я теперь сделан.`,
     engine: "на чём летаем?", webkit: "webkit, легче для мака", blink: "chromium, как у всех",
     from: "откуда забрать закладки?", none: "ниоткуда", empty: "чистый лист. уважаю.", got: (b, h, s) => `${s}: закладок ${b}, страниц истории ${h}. съел.`, demo: "демо: ничего не читаю, цифры выдуманы.",
     no: s => `macos не пускает меня в ${s}. позже: файл → импорт из другого браузера.`, zero: s => `в ${s} пусто. даже крошек нет.`, eat: s => `клюю ${s}…`,
@@ -64,7 +70,7 @@ const T = {
     keys: [["⌘L", "адрес"], ["⌘K", "все команды"], ["⇧⌘R", "читать без мусора"]], done: "готово. гугл не в курсе.", go: "лети", where: n => n ? `куда летим, ${n}?` : "куда летим?",
     home: "печатай что угодно, голубь соберётся из твоих слов", opened: "в настоящей Asha тут откроется сайт",
     google: "не знаю такого.", sudo: "ты и так тут главный.", coo: "курлык.", what: "не понял. выбери из списка." },
-  en: { skip: "skip", hi: "hi. i'm the pigeon.", lives: "i live in this browser. rent-free.", duck: "search here is duckduckgo, not google.", name: "what's your name?", look: n => `${n}. look what i'm made of now.`,
+  en: { skip: "skip", hi: "hi. i'm the pigeon.", lives: "i live in this browser. rent-free.", duck: "search here is duckduckgo, not google.", away: t => `report, ${t}`, quiet: t => `checked at ${t}. all quiet.`, watch: "what should i watch?", sample: "a sample report", samples: ["github: someone answered your question", "kyiv — paris tickets got cheaper: 89 € → 71 €", "google didn't call"], name: "what's your name?", look: n => `${n}. look what i'm made of now.`,
     engine: "what do we fly on?", webkit: "webkit, lighter on a mac", blink: "chromium, like everyone",
     from: "where are your bookmarks?", none: "nowhere", empty: "a clean slate. respect.", got: (b, h, s) => `${s}: ${b} bookmarks, ${h} pages of history. eaten.`, demo: "demo: nothing is read, the numbers are made up.",
     no: s => `macos won't let me into ${s}. later: file → import from another browser.`, zero: s => `${s} is empty. not even crumbs.`, eat: s => `pecking at ${s}…`,
@@ -93,7 +99,8 @@ function place() {
   const wide = W > 700 && W > H, t = $("term").style;
   if (wide) { const s = Math.min(W * .44, H * .8); box = { x: W * .04, y: (H - s) / 2, s }; Object.assign(t, { left: W * .52 + "px", right: "40px", top: "50px", bottom: Math.max(40, H * .2) + "px" }); }
   else { const s = Math.min(W * .9, H * .44); box = { x: (W - s) / 2, y: Math.max(20, H * .05), s }; Object.assign(t, { left: "20px", right: "20px", top: box.y + s + 8 + "px", bottom: "20px" }); }
-  if (shape === "home") { const s = Math.min(W * .86, H * .66, 620); box = { x: (W - s) / 2, y: Math.max(10, (H - s - 90) * .42), s }; $("home").style.top = box.y + s + 12 + "px"; }
+  if (shape === "home") { const below = 90 + $("rep").offsetHeight, s = Math.max(120, Math.min(W * .86, H * .66, H - below - 24, 620)); box = { x: (W - s) / 2, y: Math.max(10, (H - s - below) * .42), s }; $("home").style.top = box.y + s + 12 + "px"; }
+  if (shape === "home" && host) { const r = $("home").querySelector("label").getBoundingClientRect(), w = Math.min(520, W - 40); tell("line", { x: (W - w) / 2, y: r.bottom, w }); }
   if (shape === "big") { const s = Math.min(W, H) * .86; box = { x: (W - s) / 2, y: (H - s) / 2, s }; }
 }
 async function look() {
@@ -217,7 +224,7 @@ addEventListener("keydown", e => {
 addEventListener("pointerdown", e => { if (shape === "home" || e.target.closest("button")) return; if (asking) { if (!e.target.closest("canvas")) input.focus({ preventScroll: true }); } else hurry = true; });
 
 let gotImport = null, gotSources = null;
-self.asha = { imported: r => gotImport?.(r), sources: r => gotSources?.(r), type: t => type(t), dress(s) { Object.assign(setup, s); L = T[setup.language] || T.en; tone(s.colors || {}); sprites.clear(); home(); } };
+self.asha = { imported: r => gotImport?.(r), sources: r => gotSources?.(r), type: t => type(t), report: r => { setup.report = r; report(r); }, dress(s) { Object.assign(setup, s); L = T[setup.language] || T.en; tone(s.colors || {}); sprites.clear(); home(); } };
 const eat = n => { if (still) return; for (let i = 0; i < n; i++) crumbs.push({ text: ["★", ".com", "https", "/", "★", ".org", "www", "?q="][i % 8], sx: W + 20, sy: H * (Math.random() * .3 - .05), x: W + 20, y: 0, t: 0, wait: i * 3 + Math.random() * 10 }); };
 
 async function start() {
@@ -273,22 +280,44 @@ async function finish(skipped) {
   await sleep(1100); if (id !== run) return; if (host) tell("finish", false); else { $("bar").className = ""; home(); $("again").hidden = false; }
 }
 // ---- the start page: the pigeon is made of the time, or of what is being typed
+// What the pigeon noticed while nobody was looking. New lines are typed out once.
+let told = 0;
+async function report(r) {
+  const el = $("rep"), id = ++told, note = t => { const p = document.createElement("p"); p.textContent = t; el.append(p); }; el.textContent = "";
+  if (r?.kind === "none") { const b = document.createElement("button"); b.className = "ask"; b.textContent = L.watch; b.onclick = () => tell("watch", true); el.append(b); }
+  if (r?.kind === "quiet") note(L.quiet(r.time));
+  if (r?.kind === "lines") {
+    note(r.sample ? L.sample : L.away(r.time));
+    const rows = r.lines.map((t, i) => { const b = document.createElement("button"), s = document.createElement("span"); s.textContent = t; b.setAttribute("aria-label", t); b.append(s); b.onclick = () => tell("open", i); el.append(b); return s; });
+    if (shape === "home") resettle();
+    if (r.fresh && !still) {
+      const all = rows.map(s => { const t = s.textContent; s.parentNode.style.minHeight = s.parentNode.offsetHeight + "px"; s.textContent = ""; return t; });
+      await sleep(700);
+      for (let i = 0; i < rows.length; i++) { for (const ch of all[i]) { if (id !== told) return; rows[i].textContent += ch; talk = 1; wake(60); await sleep(16); } await sleep(180); }
+    }
+    if (r.fresh) tell("seen", true);
+    return;
+  }
+  if (shape === "home") resettle();
+}
+const resettle = () => { place(); wake(); };
 let typing = "", minute = 0;
 const time = () => new Date().toTimeString().slice(0, 5) + " ";
 async function home() {
   shape = "home"; ended = true; fade = 1; $("skip").hidden = true; $("boot").style.display = "none"; word = time(); place();
   // Gathers from close by, so a new tab is never kept waiting.
   const l = letters(); dots = cells.map((c, i) => ({ c, ch: l[i % l.length], x: box.x + c.u * box.s + (Math.random() - .5) * 260, y: box.y + c.v * box.s + (Math.random() - .5) * 260, vx: 0, vy: 0, k: .05 + Math.random() * .05, turn: 0, wait: 0 }));
-  $("bar").className = ""; $("home").className = "on"; $("go").value = ""; $("hint").textContent = host ? "" : L.home; type(""); sweep = 0; wake();
+  $("bar").className = ""; $("home").className = "on"; $("go").value = ""; $("hint").textContent = host ? "" : L.home; type(""); sweep = 0; report(host ? setup.report : { kind: "lines", sample: true, fresh: true, lines: L.samples }); wake();
   clearInterval(minute); minute = setInterval(() => { if (!typing && word !== time()) { respell(time()); wake(); } }, 1000);
 }
 function type(text) {
-  text = text.slice(0, 200); const t = $("typed"), had = typing; typing = text; t.textContent = text || " " + L.where(name || setup.name || ""); t.className = text ? "" : "dim";
-  $("hc").style.order = text ? 1 : 0;
+  // Asha sends the rest of the address it would complete, shown dim after the caret.
+  const rest = text?.rest || ""; text = String(text?.text ?? text ?? "").slice(0, 200); const t = $("typed"), had = typing; typing = text; t.textContent = text || " " + L.where(name || setup.name || ""); t.className = text ? "" : "dim"; $("ghost").textContent = text ? rest : "";
+  $("hc").style.order = text ? 1 : 0; $("hc").style.width = text ? "2px" : ""; $("ghost").style.order = 2;
   if (shape === "home" && text.trim() !== had.trim()) { respell(text.trim() || time()); if (text) wave(.72, .34, 1.6); wake(); }
 }
 $("go").addEventListener("input", e => type(e.target.value));
-$("home").addEventListener("pointerdown", e => { if (host) { e.preventDefault(); tell("focus", true); } });
+$("home").addEventListener("pointerdown", e => { if (host && !e.target.closest("#rep")) { e.preventDefault(); tell("focus", true); } });
 $("skip").onclick = () => finish(true); $("again").onclick = start;
 fit(); look().then(() => { wake(); setup.mode === "home" ? home() : start(); });
 self.__first = { get state() { return { dots: dots.length, shape, asking: !!asking, word }; } };

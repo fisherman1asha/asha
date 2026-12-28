@@ -430,11 +430,32 @@ private final class NativeAshaPage: NSView {
     private var passwordsView: AshaPasswordsView?
     private var letters: AshaLettersView?
     var onFocusAddress: (() -> Void)?
+    var onAskWatch: (() -> Void)?
+
+    // The line under the pigeon, where the suggestions open.
+    private let typingLine = NSView()
+    private var typingLineEdges: [NSLayoutConstraint] = []
+    var suggestionAnchor: NSView? { letters != nil && !typingLineEdges.isEmpty ? typingLine : nil }
+    var showsTyping: Bool { letters != nil }
 
     // The pigeon on the start page rebuilds himself from what is being typed.
-    func typed(_ text: String) { letters?.call("type", text) }
+    func typed(_ text: String, rest: String = "") { letters?.call("type", ["text": text, "rest": rest]) }
 
-    init(url: URL, navigate: @escaping (URL) -> Void, openInNewTab: @escaping (URL) -> Void) {
+    private func placeTypingLine(_ place: [String: Any]) {
+        guard let x = (place["x"] as? NSNumber)?.doubleValue, let y = (place["y"] as? NSNumber)?.doubleValue, let width = (place["w"] as? NSNumber)?.doubleValue else { return }
+        if typingLine.superview == nil {
+            typingLine.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(typingLine)
+        }
+        NSLayoutConstraint.deactivate(typingLineEdges)
+        typingLineEdges = [
+            typingLine.leadingAnchor.constraint(equalTo: leadingAnchor, constant: x), typingLine.topAnchor.constraint(equalTo: topAnchor, constant: y),
+            typingLine.widthAnchor.constraint(equalToConstant: width), typingLine.heightAnchor.constraint(equalToConstant: 1)
+        ]
+        NSLayoutConstraint.activate(typingLineEdges)
+    }
+
+    init(url: URL, isPrivate: Bool, navigate: @escaping (URL) -> Void, openInNewTab: @escaping (URL) -> Void) {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.backgroundColor = NSColor.clear.cgColor
@@ -467,9 +488,18 @@ private final class NativeAshaPage: NSView {
             ])
             return
         }
-        if route == "home" || route.isEmpty, AshaPigeon.isOn, let page = AshaLettersView.homePage() {
+        if route == "home" || route.isEmpty, AshaPigeon.isOn, let page = AshaLettersView.homePage(isPrivate: isPrivate) {
             letters = page
-            page.onMessage = { [weak self] type, _ in if type == "focus" { self?.onFocusAddress?() } }
+            page.onMessage = { [weak self] type, value in
+                switch type {
+                case "focus": self?.onFocusAddress?()
+                case "watch": self?.onAskWatch?()
+                case "line": if let place = value as? [String: Any] { self?.placeTypingLine(place) }
+                case "seen": AshaReport.shared.seen()
+                case "open": if let index = (value as? NSNumber)?.intValue, let url = AshaReport.shared.address(index) { navigate(url) }
+                default: break
+                }
+            }
             addSubview(page)
             NSLayoutConstraint.activate([
                 page.topAnchor.constraint(equalTo: topAnchor), page.bottomAnchor.constraint(equalTo: bottomAnchor),
@@ -1267,12 +1297,17 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         // Nothing moves until the window's views are in place and tied together.
         guard layoutReady else { return }
         let on = addressInSidebar
-        let typing = addressField.currentEditor() != nil && window?.firstResponder === addressField.currentEditor()
+        let editing = addressField.currentEditor() != nil && window?.firstResponder === addressField.currentEditor()
+        // On the pigeon's start page the words appear under him, so the field takes the
+        // keys unseen and nothing lights up where nobody is looking.
+        let unseen = editing && nativePage?.showsTyping == true
+        let typing = editing && !unseen
+        addressCapsule.alphaValue = unseen ? 0 : 1
         // With the sidebar, the address lives there: the field opens over the
         // steps while typing, and the page buttons sit beside the first step.
         let beside = on && sidebarVisible && toolbarVisible
         placeAddress(inSidebar: beside)
-        addressCapsule.isHidden = on && !typing
+        addressCapsule.isHidden = on && !editing
         addressTools.isHidden = beside && typing
         addressSteps.alphaValue = beside && typing ? 0 : 1
         stepsTypingHeight.isActive = beside && typing
@@ -2974,7 +3009,6 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         let deleting = suppressCompletion || text.count < typedAddress.count
         suppressCompletion = false
         typedAddress = text
-        nativePage?.typed(text)
         let flags = AshaFlags.shared
         if suggestionEngine == nil {
             suggestionEngine = AshaSuggestionEngine(AshaSuggestionInput(
@@ -2995,13 +3029,17 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         if let first = commands.first { result.rows.insert(commandSuggestion(first), at: 0) }
         result.rows += commands.more.map(commandSuggestion)
         result.rows = Array(result.rows.prefix(10))
+        // On the start page what is typed shows under the pigeon, with fewer rows below it.
+        let line = nativePage?.suggestionAnchor
+        if line != nil { result.rows = Array(result.rows.prefix(5)) }
+        nativePage?.typed(text, rest: result.completion ?? "")
         suggestionResult = result
         if let completion = result.completion {
             let start = (text as NSString).length
             editor.string = text + completion
             editor.setSelectedRange(NSRange(location: start, length: (completion as NSString).length))
         }
-        suggestions.show(result.rows, below: addressCapsule)
+        suggestions.show(result.rows, below: line ?? addressCapsule)
         guard flags.isEnabled(AshaFlags.searchSuggestions), AshaPrivacyStore.shared.settings.searchSuggestions, !isPrivate, result.completion == nil, !commandMode,
               result.rows.first?.kind == .search else { searchSuggestions.cancel(); return }
         searchSuggestions.fetch(text) { [weak self] list in
@@ -3013,8 +3051,9 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
             // Search terms go right after the search row, sites after them.
             var rows = self.suggestionResult.rows
             rows.insert(contentsOf: extra, at: min(1, rows.count))
-            self.suggestionResult.rows = Array(rows.prefix(10))
-            self.suggestions.show(self.suggestionResult.rows, below: self.addressCapsule, keepSelection: true)
+            let line = self.nativePage?.suggestionAnchor
+            self.suggestionResult.rows = Array(rows.prefix(line == nil ? 10 : 5))
+            self.suggestions.show(self.suggestionResult.rows, below: line ?? self.addressCapsule, keepSelection: true)
         }
     }
 
@@ -3537,9 +3576,10 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     private func showNativePage(_ url: URL) {
         releaseWebSurface()
         clearActiveSurface()
-        let page = NativeAshaPage(url: url, navigate: { [weak self] target in self?.navigate(to: target) },
+        let page = NativeAshaPage(url: url, isPrivate: isPrivate, navigate: { [weak self] target in self?.navigate(to: target) },
                                   openInNewTab: { [weak self] target in self?.openInNewTab(target) })
         page.onFocusAddress = { [weak self] in self?.focusAddress() }
+        page.onAskWatch = { [weak self] in self?.askToWatch() }
         nativePage = page
         pin(page)
         addressField.stringValue = displayAddress(for: url)
@@ -3695,6 +3735,14 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         if !chatWanted { showChat(true) }
         let quote = text.isEmpty ? "" : "\n«\(text)»\n"
         chatPanel?.draft(ashaText("In the document “%@”:", title) + quote)
+    }
+
+    // "What should I watch?" on the start page: the chat opens with the sentence begun.
+    private func askToWatch() {
+        guard !isPrivate else { return }
+        if !sidebarVisible { setSidebarVisible(true, animated: true) }
+        if !chatWanted { showChat(true) }
+        chatPanel?.draft(ashaText("Keep an eye on "))
     }
 
     // The page stays loaded behind the reader, so leaving it is instant.
@@ -3869,6 +3917,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     private func installOwnScripts(on controller: WKUserContentController, for url: URL?) {
         if !isPrivate { AshaUserScripts.scripts(for: url).forEach(controller.addUserScript) }
         passwordAutofill.addScript(to: controller)
+        if !AshaPasskeys.areAllowed { controller.addUserScript(AshaPasskeys.userScript) }
         controller.addUserScript(WKUserScript(source: AshaFastFullscreen.controllerScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         if AshaFlags.shared.isEnabled(AshaFlags.pictureInPicture) { controller.addUserScript(AshaPictureInPicture.userScript) }
         controller.addUserScript(AshaMusicScript.userScript)
@@ -4830,6 +4879,8 @@ extension AppDelegate: AshaAgentHost {
         case "watcher":
             let result = AshaWatchers.shared.handle(arguments)
             reply(result.ok ? .text(result.text) : .error(result.text))
+        case "report":
+            AshaReport.shared.handle(arguments) { ok, text in reply(ok ? .text(text) : .error(text)) }
         case "mac":
             AshaMacHands.handle(arguments) { ok, text in reply(ok ? .text(text) : .error(text)) }
         case "user_script":
@@ -4922,6 +4973,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         AshaWakeWord.shared.start()
         AshaPhoneChat.shared.start()
         AshaWatchers.shared.start()
+        AshaReport.shared.start()
         AshaGlobalKeys.shared.register(keyCode: kVK_ANSI_E, modifiers: cmdKey | optionKey) { AshaQuickNote.shared.toggle() }
         AshaGlobalKeys.shared.register(keyCode: kVK_ANSI_O, modifiers: cmdKey | optionKey) { [weak self] in
             let fromFinder = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder"

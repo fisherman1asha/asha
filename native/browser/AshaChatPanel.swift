@@ -608,6 +608,8 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
         pending = []
         showPending()
         if record == nil { record = AshaChatRecord(backend: backend.rawValue, title: AshaChatRecord.title(for: text)) }
+        // Under a report the agent starts anew and is told what the report said.
+        let before = session == nil && conversation.messages.isEmpty ? AshaReport.context(record) : ""
         keepTurn(.user, text)
         let userTurn = (record?.turns.count ?? 1) - 1
         record?.turns[userTurn].mark = conversation.messages.count
@@ -621,7 +623,7 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
         answerText = ""
         answer = nil
         lastStep = nil
-        var prompt = voice == nil ? text : text + "\n\n(" + AshaVoice.hint + ")"
+        var prompt = voice == nil ? before + text : before + text + "\n\n(" + AshaVoice.hint + ")"
         if edited, backend.provider == nil {
             prompt = "(I edited my previous message: forget it and your answer to it, and answer this one instead.)\n\n" + prompt
         }
