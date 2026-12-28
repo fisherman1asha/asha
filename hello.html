@@ -1,6 +1,6 @@
 <!DOCTYPE html>
-<html lang="ru"><head><meta charset="utf-8">
-<title>Первый запуск Asha</title>
+<html lang="en"><head><meta charset="utf-8">
+<title>First launch of Asha</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{--bg:#fff;--ink:#0b0b0c;--dim:#8a8a90}
@@ -57,10 +57,18 @@ kbd{font:inherit;display:inline-block;min-width:5ch;color:var(--dim)}
 <script>
 {
 // Inside Asha the browser fills this in; on its own the page plays with samples.
-const host = self.webkit?.messageHandlers?.asha, setup = self.ASHA || { language: location.hash === "#en" ? "en" : "ru", sources: ["Chrome", "Firefox", "Safari"], engines: [] };
+const host = self.webkit?.messageHandlers?.asha, setup = self.ASHA || { language: location.hash.slice(1) || "en", sources: ["Chrome", "Firefox", "Safari"], engines: [] };
 const tell = (type, value) => host?.postMessage({ type, value });
 const $ = id => document.getElementById(id), still = matchMedia("(prefers-reduced-motion:reduce)").matches;
 const T = {
+  uk: { skip: "пропустити", hi: "привіт. я голуб.", lives: "живу в цьому браузері. оренду не плачу.", duck: "пошук тут не гугл, а duckduckgo.", away: t => `доповідь, ${t}`, quiet: t => `перевірив о ${t}. тихо.`, watch: "за чим наглянути?", sample: "приклад доповіді", samples: ["на github відповіли на твоє запитання", "квитки київ — париж подешевшали: 89 € → 71 €", "гугл не дзвонив"], name: "як тебе звати?", look: n => `${n}. дивись, з чого я тепер зроблений.`,
+    engine: "на чому літаємо?", webkit: "webkit, легше для мака", blink: "chromium, як у всіх",
+    from: "звідки забрати закладки?", none: "нізвідки", empty: "чистий аркуш. поважаю.", got: (b, h, s) => `${s}: закладок ${b}, сторінок історії ${h}. з’їв.`, demo: "демо: нічого не читаю, цифри вигадані.",
+    no: s => `macos не пускає мене до ${s}. пізніше: файл → імпорт з іншого браузера.`, zero: s => `у ${s} порожньо. навіть крихт немає.`, eat: s => `дзьобаю ${s}…`,
+    stay: "мені залишитися?", yes: "так", yes2: "звісно так", leave: "ні", stays: "правильно.", leaves: "гаразд. але я запам’ятав. повернути мене можна в browser://flags.",
+    keys: [["⌘L", "адреса"], ["⌘K", "усі команди"], ["⇧⌘R", "читати без сміття"]], done: "готово. гугл не в курсі.", go: "лети", where: n => n ? `куди летимо, ${n}?` : "куди летимо?",
+    home: "друкуй що завгодно, голуб збереться з твоїх слів", opened: "у справжній Asha тут відкриється сайт",
+    google: "не знаю такого.", sudo: "ти й так тут головний.", coo: "курли.", what: "не зрозумів. вибери зі списку.", again: "ще раз" },
   ru: { skip: "пропустить", hi: "привет. я голубь.", lives: "живу в этом браузере. аренду не плачу.", duck: "поиск тут не гугл, а duckduckgo.", away: t => `доклад, ${t}`, quiet: t => `проверил в ${t}. тихо.`, watch: "за чем присмотреть?", sample: "пример доклада", samples: ["на github ответили на твой вопрос", "билеты киев — париж подешевели: 89 € → 71 €", "гугл не звонил"], name: "как тебя зовут?", look: n => `${n}. смотри, из чего я теперь сделан.`,
     engine: "на чём летаем?", webkit: "webkit, легче для мака", blink: "chromium, как у всех",
     from: "откуда забрать закладки?", none: "ниоткуда", empty: "чистый лист. уважаю.", got: (b, h, s) => `${s}: закладок ${b}, страниц истории ${h}. съел.`, demo: "демо: ничего не читаю, цифры выдуманы.",
@@ -228,7 +236,7 @@ const eat = n => { if (still) return; for (let i = 0; i < n; i++) crumbs.push({ 
 
 async function start() {
   const id = ++run; ended = false; name = ""; word = "asha"; shape = "none"; dots = []; crumbs = []; fade = 1; clearInterval(minute); $("home").className = ""; log.textContent = ""; line.hidden = true;
-  $("bar").className = ""; $("again").hidden = true; $("term").className = ""; $("skip").textContent = L.skip; $("skip").hidden = false; $("again").textContent = L === T.en ? "again" : "ещё раз";
+  $("bar").className = ""; $("again").hidden = true; $("term").className = ""; $("skip").textContent = L.skip; $("skip").hidden = false; $("again").textContent = L.again || (L === T.en ? "again" : "ещё раз");
   const boot = $("boot"), w = $("word"); boot.style.display = ""; w.textContent = "";
   await sleep(1300); if (id !== run) return;
   document.body.classList.add("busy"); for (const ch of "asha.") { w.textContent += ch; await sleep(ch === "." ? 60 : 105); if (id !== run) return; } document.body.classList.remove("busy");

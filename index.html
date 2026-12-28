@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ru"><head><meta charset="utf-8">
+<html lang="en"><head><meta charset="utf-8">
 <title>Asha</title>
-<meta name="description" content="Asha: браузер для Mac, в котором живёт голубь.">
+<meta name="description" content="Asha: a Mac browser with a pigeon living in it.">
 <meta property="og:title" content="Asha">
-<meta property="og:description" content="Браузер, в котором живёт голубь">
+<meta property="og:description" content="The browser with a pigeon living in it">
 <meta property="og:image" content="https://fisherman1asha.github.io/asha/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -33,6 +33,7 @@ header{position:fixed;inset:0 0 auto;z-index:3;display:flex;justify-content:spac
 header>*{pointer-events:auto}
 header a{font-weight:700;font-size:22px;letter-spacing:-.04em;text-decoration:none;min-height:44px;display:flex;align-items:center}
 .lang{font:inherit;font-size:15px;color:var(--dim);background:none;border:0;min-height:44px;padding:0 10px;cursor:pointer}
+.langs{display:flex}.lang[aria-pressed=true]{color:var(--ink);font-weight:700}
 .word{display:flex;align-items:center;border:2px solid var(--ink);border-radius:28px;height:56px;margin-top:28px;padding:0 20px;gap:10px;max-width:440px}
 .word input{font:inherit;color:inherit;background:none;border:0;outline:0;width:100%;height:100%}
 .word:focus-within{box-shadow:0 0 0 3px color-mix(in srgb,var(--ink) 18%,transparent)}
@@ -40,31 +41,31 @@ header a{font-weight:700;font-size:22px;letter-spacing:-.04em;text-decoration:no
 .row{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:16px;align-items:center}
 .row button{font:inherit;color:inherit;background:none;border:0;padding:0;min-height:44px;cursor:pointer;text-decoration:underline;text-underline-offset:5px}
 </style>
-<header><a href="#top">asha.</a><button class="lang" id="lang" type="button">english</button></header>
+<header><a href="#top">asha.</a><nav class="langs" aria-label="Language"><button class="lang" type="button" data-l="en" aria-label="English">en</button><button class="lang" type="button" data-l="uk" aria-label="Українська">укр</button><button class="lang" type="button" data-l="ru" aria-label="Русский">рус</button></nav></header>
 <main>
 <section id="top" data-shape="pigeon"><div>
-<h1 data-t="h1">Браузер, в котором живёт голубь</h1>
-<p data-t="lead">Asha для Mac. Режет рекламу и трекеры, ищет не через гугл и почти не попадается на глаза. А голубь за всем этим следит.</p>
-<label class="word"><span aria-hidden="true">&gt;</span><input id="say" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" data-p="say" placeholder="напиши слово" aria-label="Слово, из которого соберётся голубь"></label>
-<div class="row"><button type="button" class="meet" data-t="meet">познакомиться с ним</button><span class="dim" data-t="soon">скоро для Mac</span></div>
+<h1 data-t="h1">The browser with a pigeon living in it</h1>
+<p data-t="lead">Asha for Mac. It cuts ads and trackers, doesn't search through Google and mostly stays out of sight. The pigeon keeps an eye on the rest.</p>
+<label class="word"><span aria-hidden="true">&gt;</span><input id="say" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" data-p="say" placeholder="type a word" aria-label="A word to build the pigeon from"></label>
+<div class="row"><button type="button" class="meet" data-t="meet">meet him</button><span class="dim" data-t="soon">coming soon to Mac</span></div>
 </div></section>
 
 <section data-shape="talk"><div>
-<h2 data-t="h2a">Спроси, он тут главный</h2>
-<p data-t="p2a">Голубь видит открытую страницу, находит на ней нужное, раскладывает вкладки, нажимает кнопки. Перед покупкой, письмом и удалением останавливается и ждёт твоего «да».</p>
-<p class="dim" data-t="p2b">Думает он твоей моделью: через Claude Code, Codex, свой ключ или Ollama прямо на твоём Mac.</p>
+<h2 data-t="h2a">Ask him, he runs the place</h2>
+<p data-t="p2a">The pigeon sees the page you have open, finds what you need on it, sorts your tabs and presses buttons. Before a purchase, a message or a deletion he stops and waits for your yes.</p>
+<p class="dim" data-t="p2b">He thinks with your own model: Claude Code, Codex, your API key, or Ollama right on your Mac.</p>
 </div></section>
 
 <section data-shape="page"><div>
-<h2 data-t="h3a">От страницы остаётся статья</h2>
-<p data-t="p3a">Режим чтения выбрасывает меню, баннеры и «читайте также». Не уверен, что всё на месте? Голубь перечитает страницу и покажет, сколько кусков вернул и сколько убрал.</p>
-<p class="dim" data-t="p3b">Дописать от себя он не может: отвечает только номерами кусков, а текст берётся со страницы.</p>
+<h2 data-t="h3a">The page goes, the article stays</h2>
+<p data-t="p3a">Reader Mode throws out menus, banners and “read also”. Not sure it's all there? The pigeon rereads the page and shows how many pieces he brought back and how many he took out.</p>
+<p class="dim" data-t="p3b">He can't add a word of his own: he answers with piece numbers, and the text comes from the page.</p>
 </div></section>
 
 <section data-shape="disc"><div>
-<h2 data-t="h4a">Музыка с любого сайта</h2>
-<p data-t="p4a">Всё, что играет на странице, попадает в один плеер. Замедлить, ускорить, добавить басов или реверба можно на каждом сайте.</p>
-<p class="dim" data-t="p4b">А под игру есть фоновый режим: остаётся одна вкладка с музыкой, остальное не ест память.</p>
+<h2 data-t="h4a">Music from any site</h2>
+<p data-t="p4a">Whatever a page plays goes to one player. Slow it down, speed it up, add bass or reverb on every site.</p>
+<p class="dim" data-t="p4b">For gaming there's a background mode: one tab with the music stays, and the rest gives its memory back.</p>
 </div></section>
 
 <style>
@@ -72,16 +73,16 @@ header a{font-weight:700;font-size:22px;letter-spacing:-.04em;text-decoration:no
 .report div{padding:10px 0;border-bottom:1px solid color-mix(in srgb,var(--ink) 30%,transparent)}
 </style>
 <section data-shape="moon" data-night><div>
-<h2 data-t="h5a">Ты спишь, он дежурит</h2>
-<p data-t="p5a">Скажи, за какой страницей присмотреть. Утром на новой вкладке будет доклад, не больше трёх строк.</p>
-<div class="report"><div class="dim" data-t="r0">пример доклада, 8:00</div><div data-t="r1">на github ответили на твой вопрос</div><div data-t="r2">билеты подешевели: 89 € → 71 €</div><div data-t="r3">гугл не звонил</div></div>
-<p class="dim" data-t="p5b">Работает, пока Mac включён, а Asha открыта. Если ничего не случилось, так и скажет: тихо.</p>
+<h2 data-t="h5a">You sleep, he's on duty</h2>
+<p data-t="p5a">Tell him which page to watch. In the morning your new tab has a report, three lines at most.</p>
+<div class="report"><div class="dim" data-t="r0">a sample report, 8:00</div><div data-t="r1">someone answered your question on github</div><div data-t="r2">the tickets got cheaper: 89 € → 71 €</div><div data-t="r3">google didn't call</div></div>
+<p class="dim" data-t="p5b">Works while the Mac is on and Asha is open. If nothing happened, he'll say so: all quiet.</p>
 </div></section>
 
 <section data-shape="safe"><div>
-<h2 data-t="h6a" class="huge">Аккаунта нет. Сервера нет. Регистрации нет.</h2>
-<p data-t="p6a">Закладки, история и заметки голубя о тебе хранятся на твоём Mac. Пароли в связке ключей. Статистику Asha не собирает: ей некуда её отправлять.</p>
-<p class="dim" data-t="p6b">Страница уходит в модель, когда ты спросил о ней или попросил за ней следить. С Ollama не уходит никуда.</p>
+<h2 data-t="h6a" class="huge">No account. No server. No sign-up.</h2>
+<p data-t="p6a">Bookmarks, history and the pigeon's notes about you are kept on your Mac. Passwords are in the keychain. Asha collects no analytics: it has nowhere to send them.</p>
+<p class="dim" data-t="p6b">A page goes to the model when you ask about it or have it watched. With Ollama it goes nowhere.</p>
 </div></section>
 
 <style>
@@ -90,31 +91,31 @@ header a{font-weight:700;font-size:22px;letter-spacing:-.04em;text-decoration:no
 .facts span{font-size:15px;color:var(--dim)}
 </style>
 <section data-shape="gear" data-night id="engine"><div>
-<h2 data-t="h7a">А рядом растёт Asha Engine</h2>
-<p data-t="p7a">Свой движок с нуля на Rust. Свой HTML, свой CSS, свой JavaScript. Не Chromium, не WebKit и не их копия.</p>
-<div class="facts"><div><b data-t="f1">73 000</b><span data-t="f1s">строк своего кода</span></div><div><b data-t="f2">19 из 24</b><span data-t="f2s">сайтов из нашего списка уже открываются</span></div></div>
-<p class="dim" data-t="p7b">До каждого дня ему ещё далеко, поэтому сам браузер пока работает на WebKit. Говорят, движок в одиночку не пишут. Голубь не в курсе.</p>
+<h2 data-t="h7a">Asha Engine is growing next door</h2>
+<p data-t="p7a">Our own engine, from scratch, in Rust. Its own HTML, its own CSS, its own JavaScript. Not Chromium, not WebKit, not a copy of either.</p>
+<div class="facts"><div><b data-t="f1">73,000</b><span data-t="f1s">lines of our own code</span></div><div><b data-t="f2">19 of 24</b><span data-t="f2s">sites on our test list already open</span></div></div>
+<p class="dim" data-t="p7b">It's a long way from everyday use, so the browser itself runs on WebKit for now. They say nobody writes an engine alone. Nobody told the pigeon.</p>
 </div></section>
 
 <section data-shape="cloud" id="cloud"><div>
-<h2 data-t="c1">Asha Cloud ещё не существует</h2>
-<p data-t="c2">Идея такая: ты пишешь с телефона, голубь кодит на сервере, даже когда твой компьютер выключен. Сервера пока нет.</p>
-<div class="row"><a class="want" data-t="c3" href="https://github.com/fisherman1asha/asha/issues/1" target="_blank" rel="noopener">мне бы такое →</a></div>
-<p class="dim" data-t="c4">Откроется GitHub, там поставь 👍. Чем больше их будет, тем скорее он появится.</p>
+<h2 data-t="c1">Asha Cloud doesn't exist yet</h2>
+<p data-t="c2">The idea: you text from your phone and the pigeon codes on a server, even when your computer is off. There is no server yet.</p>
+<div class="row"><a class="want" data-t="c3" href="https://github.com/fisherman1asha/asha/issues/1" target="_blank" rel="noopener">I'd use that →</a></div>
+<p class="dim" data-t="c4">It opens GitHub: leave a 👍 there. The more there are, the sooner it happens.</p>
 </div></section>
 
 <section data-shape="pigeon" data-night><div>
 <h2 class="huge"><a class="git" href="https://github.com/fisherman1asha/asha" target="_blank" rel="noopener">GitHub&nbsp;→</a></h2>
-<p data-t="g1">Не верь на слово. Код браузера открыт на GitHub, можно зайти и посмотреть, что он делает.</p>
-<p class="dim" data-t="g2">Найдёшь ошибку, пиши. Голубь не обидится. Наверное.</p>
+<p data-t="g1">Don't take our word for it. The browser's code is on GitHub, so go and see what it does.</p>
+<p class="dim" data-t="g2">Found a bug? Tell us. The pigeon won't mind. Probably.</p>
 </div></section>
 
 <section data-shape="bar" id="end"><div>
-<h2 data-t="h8a">Куда летим?</h2>
-<p data-t="p8a">Первая версия лежит на GitHub, но она ещё без голубя. С ним выйдет следующая. Нужен Mac на Apple silicon и macOS 13 или новее.</p>
-<div class="row"><button type="button" class="meet" data-t="meet2">посмотреть первый запуск</button></div>
-<p class="dim" data-t="kb">Вся эта страница весит 29 КБ. Ни одной библиотеки, ни одного трекера. Буквы летают на голом JavaScript, и его тут ровно столько, сколько нужно голубю.</p>
-<p class="dim" data-t="end">Сделал @fisherman1asha. Голубь помогал.</p>
+<h2 data-t="h8a">Where to?</h2>
+<p data-t="p8a">The first version is on GitHub, but it has no pigeon yet. He comes with the next one. You'll need a Mac with Apple silicon and macOS 13 or later.</p>
+<div class="row"><button type="button" class="meet" data-t="meet2">watch the first launch</button></div>
+<p class="dim" data-t="kb">This whole page weighs 35 KB. No libraries, no trackers. The letters fly on plain JavaScript, and there is exactly as much of it as a pigeon needs.</p>
+<p class="dim" data-t="end">Made by @fisherman1asha. The pigeon helped.</p>
 </div></section>
 </main>
 
@@ -123,29 +124,18 @@ dialog{border:0;padding:0;margin:0;width:100vw;height:100vh;height:100dvh;max-wi
 dialog iframe{width:100%;height:100%;border:0;display:block}
 dialog button{position:absolute;left:14px;top:14px;z-index:2;font:inherit;font-size:15px;color:#0b0b0c;background:#fff;border:0;min-height:44px;padding:0 12px;cursor:pointer}
 </style>
-<dialog id="show" aria-label="Первый запуск Asha"><button type="button" data-t="back">← назад</button><div id="stage" style="height:100%"></div></dialog>
+<dialog id="show" aria-label="First launch of Asha"><button type="button" data-t="back">← back</button><div id="stage" style="height:100%"></div></dialog>
 
 <script>
 {
 let now = "";
 const $ = s => document.querySelector(s), all = s => [...document.querySelectorAll(s)], still = matchMedia("(prefers-reduced-motion:reduce)").matches;
-const EN = { h1: "The browser with a pigeon living in it", lead: "Asha for Mac. It cuts ads and trackers, doesn't search through Google and mostly stays out of sight. The pigeon keeps an eye on the rest.",
-  say: "type a word", meet: "meet him", soon: "coming soon to Mac",
-  h2a: "Ask him, he runs the place", p2a: "The pigeon sees the page you have open, finds what you need on it, sorts your tabs and presses buttons. Before a purchase, a message or a deletion he stops and waits for your yes.", p2b: "He thinks with your own model: Claude Code, Codex, your API key, or Ollama right on your Mac.",
-  h3a: "The page goes, the article stays", p3a: "Reader Mode throws out menus, banners and “read also”. Not sure it's all there? The pigeon rereads the page and shows how many pieces he brought back and how many he took out.", p3b: "He can't add a word of his own: he answers with piece numbers, and the text comes from the page.",
-  h4a: "Music from any site", p4a: "Whatever a page plays goes to one player. Slow it down, speed it up, add bass or reverb on every site.", p4b: "For gaming there's a background mode: one tab with the music stays, and the rest gives its memory back.",
-  h5a: "You sleep, he's on duty", p5a: "Tell him which page to watch. In the morning your new tab has a report, three lines at most.", r0: "a sample report, 8:00", r1: "someone answered your question on github", r2: "the tickets got cheaper: 89 € → 71 €", r3: "google didn't call", p5b: "Works while the Mac is on and Asha is open. If nothing happened, he'll say so: all quiet.",
-  h6a: "No account. No server. No sign-up.", p6a: "Bookmarks, history and the pigeon's notes about you are kept on your Mac. Passwords are in the keychain. Asha collects no analytics: it has nowhere to send them.", p6b: "A page goes to the model when you ask about it or have it watched. With Ollama it goes nowhere.",
-  h7a: "Asha Engine is growing next door", p7a: "Our own engine, from scratch, in Rust. Its own HTML, its own CSS, its own JavaScript. Not Chromium, not WebKit, not a copy of either.", f1: "73,000", f1s: "lines of our own code", f2: "19 of 24", f2s: "sites on our test list already open", p7b: "It's a long way from everyday use, so the browser itself runs on WebKit for now. They say nobody writes an engine alone. Nobody told the pigeon.",
-  c1: "Asha Cloud doesn't exist yet", c2: "The idea: you text from your phone and the pigeon codes on a server, even when your computer is off. There is no server yet.", c3: "I'd use that →", c4: "It opens GitHub: leave a 👍 there. The more there are, the sooner it happens.",
-  g1: "Don't take our word for it. The browser's code is on GitHub, so go and see what it does.", g2: "Found a bug? Tell us. The pigeon won't mind. Probably.",
-  h8a: "Where to?", p8a: "The first version is on GitHub, but it has no pigeon yet. He comes with the next one. You'll need a Mac with Apple silicon and macOS 13 or later.", meet2: "watch the first launch", kb: "This whole page weighs 29 KB. No libraries, no trackers. The letters fly on plain JavaScript, and there is exactly as much of it as a pigeon needs.", end: "Made by @fisherman1asha. The pigeon helped.", back: "← back" };
-const RU = {}; all("[data-t]").forEach(e => RU[e.dataset.t] = e.textContent); RU.say = $("#say").placeholder;
-let lang = "ru";
+const TEXT = { en: {}, ru: {"h1": "Браузер, в котором живёт голубь", "lead": "Asha для Mac. Режет рекламу и трекеры, ищет не через гугл и почти не попадается на глаза. А голубь за всем этим следит.", "meet": "познакомиться с ним", "soon": "скоро для Mac", "h2a": "Спроси, он тут главный", "p2a": "Голубь видит открытую страницу, находит на ней нужное, раскладывает вкладки, нажимает кнопки. Перед покупкой, письмом и удалением останавливается и ждёт твоего «да».", "p2b": "Думает он твоей моделью: через Claude Code, Codex, свой ключ или Ollama прямо на твоём Mac.", "h3a": "От страницы остаётся статья", "p3a": "Режим чтения выбрасывает меню, баннеры и «читайте также». Не уверен, что всё на месте? Голубь перечитает страницу и покажет, сколько кусков вернул и сколько убрал.", "p3b": "Дописать от себя он не может: отвечает только номерами кусков, а текст берётся со страницы.", "h4a": "Музыка с любого сайта", "p4a": "Всё, что играет на странице, попадает в один плеер. Замедлить, ускорить, добавить басов или реверба можно на каждом сайте.", "p4b": "А под игру есть фоновый режим: остаётся одна вкладка с музыкой, остальное не ест память.", "h5a": "Ты спишь, он дежурит", "p5a": "Скажи, за какой страницей присмотреть. Утром на новой вкладке будет доклад, не больше трёх строк.", "r0": "пример доклада, 8:00", "r1": "на github ответили на твой вопрос", "r2": "билеты подешевели: 89 € → 71 €", "r3": "гугл не звонил", "p5b": "Работает, пока Mac включён, а Asha открыта. Если ничего не случилось, так и скажет: тихо.", "h6a": "Аккаунта нет. Сервера нет. Регистрации нет.", "p6a": "Закладки, история и заметки голубя о тебе хранятся на твоём Mac. Пароли в связке ключей. Статистику Asha не собирает: ей некуда её отправлять.", "p6b": "Страница уходит в модель, когда ты спросил о ней или попросил за ней следить. С Ollama не уходит никуда.", "h7a": "А рядом растёт Asha Engine", "p7a": "Свой движок с нуля на Rust. Свой HTML, свой CSS, свой JavaScript. Не Chromium, не WebKit и не их копия.", "f1": "73 000", "f1s": "строк своего кода", "f2": "19 из 24", "f2s": "сайтов из нашего списка уже открываются", "p7b": "До каждого дня ему ещё далеко, поэтому сам браузер пока работает на WebKit. Говорят, движок в одиночку не пишут. Голубь не в курсе.", "c1": "Asha Cloud ещё не существует", "c2": "Идея такая: ты пишешь с телефона, голубь кодит на сервере, даже когда твой компьютер выключен. Сервера пока нет.", "c3": "мне бы такое →", "c4": "Откроется GitHub, там поставь 👍. Чем больше их будет, тем скорее он появится.", "g1": "Не верь на слово. Код браузера открыт на GitHub, можно зайти и посмотреть, что он делает.", "g2": "Найдёшь ошибку, пиши. Голубь не обидится. Наверное.", "h8a": "Куда летим?", "p8a": "Первая версия лежит на GitHub, но она ещё без голубя. С ним выйдет следующая. Нужен Mac на Apple silicon и macOS 13 или новее.", "meet2": "посмотреть первый запуск", "kb": "Вся эта страница весит 35 КБ. Ни одной библиотеки, ни одного трекера. Буквы летают на голом JavaScript, и его тут ровно столько, сколько нужно голубю.", "end": "Сделал @fisherman1asha. Голубь помогал.", "back": "← назад", "say": "напиши слово"}, uk: {"h1": "Браузер, у якому живе голуб", "lead": "Asha для Mac. Ріже рекламу й трекери, шукає не через гугл і майже не трапляється на очі. А голуб за всім цим наглядає.", "say": "напиши слово", "meet": "познайомитися з ним", "soon": "скоро для Mac", "h2a": "Спитай, він тут головний", "p2a": "Голуб бачить відкриту сторінку, знаходить на ній потрібне, розкладає вкладки, натискає кнопки. Перед покупкою, листом і видаленням зупиняється й чекає на твоє «так».", "p2b": "Думає він твоєю моделлю: через Claude Code, Codex, свій ключ або Ollama просто на твоєму Mac.", "h3a": "Від сторінки лишається стаття", "p3a": "Режим читання викидає меню, банери й «читайте також». Не певен, що все на місці? Голуб перечитає сторінку й покаже, скільки шматків повернув і скільки прибрав.", "p3b": "Дописати щось від себе він не може: відповідає лише номерами шматків, а текст береться зі сторінки.", "h4a": "Музика з будь-якого сайту", "p4a": "Усе, що грає на сторінці, потрапляє в один плеєр. Сповільнити, пришвидшити, додати басів чи реверба можна на кожному сайті.", "p4b": "А під гру є фоновий режим: лишається одна вкладка з музикою, решта не їсть пам’ять.", "h5a": "Ти спиш, він чергує", "p5a": "Скажи, за якою сторінкою наглянути. Вранці на новій вкладці буде доповідь, не більше трьох рядків.", "r0": "приклад доповіді, 8:00", "r1": "на github відповіли на твоє запитання", "r2": "квитки подешевшали: 89 € → 71 €", "r3": "гугл не дзвонив", "p5b": "Працює, поки Mac увімкнений, а Asha відкрита. Якщо нічого не сталося, так і скаже: тихо.", "h6a": "Акаунта немає. Сервера немає. Реєстрації немає.", "p6a": "Закладки, історія й нотатки голуба про тебе зберігаються на твоєму Mac. Паролі у в’язці ключів. Статистику Asha не збирає: їй нікуди її надсилати.", "p6b": "Сторінка йде до моделі, коли ти спитав про неї або попросив за нею наглядати. З Ollama не йде нікуди.", "h7a": "А поруч росте Asha Engine", "p7a": "Свій рушій з нуля на Rust. Свій HTML, свій CSS, свій JavaScript. Не Chromium, не WebKit і не їхня копія.", "f1": "73 000", "f1s": "рядків свого коду", "f2": "19 із 24", "f2s": "сайтів з нашого списку вже відкриваються", "p7b": "До щоденної роботи йому ще далеко, тому сам браузер поки працює на WebKit. Кажуть, рушій наодинці не пишуть. Голуб не в курсі.", "c1": "Asha Cloud ще не існує", "c2": "Ідея така: ти пишеш з телефона, голуб кодить на сервері, навіть коли твій комп’ютер вимкнений. Сервера поки немає.", "c3": "мені б таке →", "c4": "Відкриється GitHub, там постав 👍. Що більше їх буде, то швидше він з’явиться.", "g1": "Не вір на слово. Код браузера відкритий на GitHub, можна зайти й подивитися, що він робить.", "g2": "Знайдеш помилку, пиши. Голуб не образиться. Мабуть.", "h8a": "Куди летимо?", "p8a": "Перша версія лежить на GitHub, але вона ще без голуба. З ним вийде наступна. Потрібен Mac на Apple silicon і macOS 13 або новіша.", "meet2": "подивитися перший запуск", "kb": "Уся ця сторінка важить 35 КБ. Жодної бібліотеки, жодного трекера. Літери літають на голому JavaScript, і його тут рівно стільки, скільки треба голубу.", "end": "Зробив @fisherman1asha. Голуб допомагав.", "back": "← назад"} }; all("[data-t]").forEach(e => TEXT.en[e.dataset.t] = e.textContent); TEXT.en.say = $("#say").placeholder;
+let lang = "en";
 function speak(l) {
-  lang = l; const T = l === "en" ? EN : RU; all("[data-t]").forEach(e => e.textContent = T[e.dataset.t]); $("#say").placeholder = T.say;
-  $("#say").setAttribute("aria-label", l === "en" ? "A word to build the pigeon from" : "Слово, из которого соберётся голубь");
-  document.documentElement.lang = l; $("#lang").textContent = l === "en" ? "русский" : "english"; try { localStorage.setItem("asha-lang", l); } catch {} if (now) fly(now, true);
+  lang = l; const T = TEXT[l]; all("[data-t]").forEach(e => e.textContent = T[e.dataset.t]); $("#say").placeholder = T.say;
+  $("#say").setAttribute("aria-label", ({ en: "A word to build the pigeon from", uk: "Слово, з якого збереться голуб", ru: "Слово, из которого соберётся голубь" })[l]);
+  document.documentElement.lang = l; all(".lang").forEach(b => b.setAttribute("aria-pressed", b.dataset.l === l)); if (now) fly(now, true);
 }
 
 // ---- shapes: each is drawn once in black, read back as cells, and the letters go there
@@ -168,7 +158,7 @@ const draw = {
   cloud(x) { [[116, 226, 84], [196, 158, 98], [292, 218, 90]].forEach(([a, b, q]) => { x.beginPath(); x.arc(a, b, q, 0, TAU); x.fill(); }); x.beginPath(); x.roundRect(34, 214, 346, 96, 46); x.fill(); x.strokeStyle = "#fff"; x.lineWidth = 20; x.beginPath(); x.moveTo(132, 172); x.lineTo(180, 214); x.lineTo(132, 256); x.stroke(); x.fillStyle = "#fff"; x.fillRect(204, 244, 76, 20); },
   bar(x) { x.lineWidth = 11; x.beginPath(); x.roundRect(10, 150, 380, 92, 46); x.stroke(); x.fillRect(56, 174, 11, 44); [[86, 58], [156, 84], [252, 40]].forEach(r => x.fillRect(r[0], 190, r[1], 13)); }
 };
-const COLS = 74, ROWS = 59, words = { ru: { talk: "спроси·", page: "читай·", disc: "музыка·", moon: "тихо·", safe: "моё·", gear: "rust·", cloud: "облако·", bar: "куда·летим·" }, en: { talk: "ask·", page: "read·", disc: "music·", moon: "quiet·", safe: "mine·", gear: "rust·", cloud: "cloud·", bar: "where·to·" } };
+const COLS = 74, ROWS = 59, words = { ru: { talk: "спроси·", page: "читай·", disc: "музыка·", moon: "тихо·", safe: "моё·", gear: "rust·", cloud: "облако·", bar: "куда·летим·" }, uk: { talk: "спитай·", page: "читай·", disc: "музика·", moon: "тихо·", safe: "моє·", gear: "rust·", cloud: "хмара·", bar: "куди·летимо·" }, en: { talk: "ask·", page: "read·", disc: "music·", moon: "quiet·", safe: "mine·", gear: "rust·", cloud: "cloud·", bar: "where·to·" } };
 const shapes = {};
 for (const k in draw) {
   const o = document.createElement("canvas"); o.width = o.height = S; const x = o.getContext("2d", { willReadFrequently: true }); x.fillStyle = "#fff"; x.fillRect(0, 0, S, S); x.fillStyle = x.strokeStyle = "#000"; draw[k](x);
@@ -227,10 +217,10 @@ let lost = 0; addEventListener("pointermove", e => { ptr = { x: e.clientX, y: e.
 document.addEventListener("focusin", e => { const p = parts.find(p => p.e.contains(e.target)); if (p) p.text.style.opacity = 1; });
 $("#say").addEventListener("input", e => { typed = e.target.value; fly("pigeon", true); });
 $("#say").addEventListener("keydown", e => { if (e.key === "Enter") e.target.blur(); });
-$("#lang").onclick = () => speak(lang === "en" ? "ru" : "en");
-const show = $("#show"); all(".meet").forEach(b => b.onclick = () => { const f = document.createElement("iframe"); f.src = lang === "en" ? "hello.html#en" : "hello.html"; f.title = "Asha"; $("#stage").replaceChildren(f); show.showModal(); f.onload = () => f.focus(); });
+all(".lang").forEach(b => b.onclick = () => { speak(b.dataset.l); try { localStorage.setItem("asha-lang", b.dataset.l); } catch {} });
+const show = $("#show"); all(".meet").forEach(b => b.onclick = () => { const f = document.createElement("iframe"); f.src = "hello.html#" + lang; f.title = "Asha"; $("#stage").replaceChildren(f); show.showModal(); f.onload = () => f.focus(); });
 $("#show button").onclick = () => show.close(); show.addEventListener("close", () => $("#stage").replaceChildren());
-let start = "ru"; try { start = localStorage.getItem("asha-lang") || (/^(ru|uk|be|kk)/.test(navigator.language) ? "ru" : "en"); } catch {}
-fit(); flock.forEach(d => { d.x = box.x + box.s * .5; d.y = box.y + box.s * .4; const a = Math.random() * TAU, v = 4 + Math.random() * 20; d.vx = Math.cos(a) * v; d.vy = Math.sin(a) * v; }); ready = true; if (start === "en") speak("en"); look();
+let start = (/^(ru|uk)/i.exec(navigator.language) || ["en"])[0].toLowerCase(); try { const kept = localStorage.getItem("asha-lang"); if (TEXT[kept]) start = kept; } catch {}
+fit(); flock.forEach(d => { d.x = box.x + box.s * .5; d.y = box.y + box.s * .4; const a = Math.random() * TAU, v = 4 + Math.random() * 20; d.vx = Math.cos(a) * v; d.vy = Math.sin(a) * v; }); ready = true; speak(start); look();
 }
 </script></body></html>
