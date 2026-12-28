@@ -50,12 +50,25 @@ struct AshaSavedTab: Codable, Equatable {
     var icon: String?
 }
 
+// A space's own tabs. The one in front keeps none here: its tabs are the window's.
+struct AshaSavedSpace: Codable, Equatable {
+    var id: UUID
+    var name: String
+    var icon: String
+    var theme: String?
+    var tabs: [AshaSavedTab]
+    var folders: [AshaTabFolder]
+    var activeTab: UUID?
+}
+
 struct AshaSavedWindow: Codable, Equatable {
     var tabs: [AshaSavedTab]
     var folders: [AshaTabFolder]
     var activeTab: UUID?
     var sidebarVisible: Bool
     var frame: [Double]?
+    var spaces: [AshaSavedSpace]? = nil
+    var space: UUID? = nil
 }
 
 // Open windows and tabs, on this Mac only. A tab's address is stored, not its page,
@@ -101,6 +114,20 @@ final class AshaSessionStore {
 
     private static func sanitized(_ window: AshaSavedWindow) -> AshaSavedWindow? {
         var clean = window
+        // Spaces count only when the window says which one is in front.
+        if let spaces = window.spaces, spaces.count > 1, spaces.contains(where: { $0.id == window.space }) {
+            clean.spaces = spaces.map { space in
+                var kept = space
+                let content = sanitized(AshaSavedWindow(tabs: space.tabs, folders: space.folders, activeTab: space.activeTab, sidebarVisible: true, frame: nil))
+                kept.tabs = content?.tabs ?? []
+                kept.folders = content?.folders ?? []
+                kept.activeTab = content?.activeTab
+                return kept
+            }
+        } else {
+            clean.spaces = nil
+            clean.space = nil
+        }
         clean.tabs = Array(window.tabs.filter { URL(string: $0.url) != nil }.prefix(maximumTabsPerWindow))
         guard !clean.tabs.isEmpty else { return nil }
         let used = Set(clean.tabs.compactMap(\.folder))

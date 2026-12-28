@@ -164,7 +164,7 @@ final class AshaWelcome {
     func show(over window: NSWindow?, done: @escaping () -> Void) -> Bool {
         guard view == nil, let window, let content = window.contentView else { return view != nil }
         let language = UserDefaults.standard.string(forKey: "asha-browser-language")
-            ?? (AshaLanguage.systemLanguage.map { ["ru", "uk", "be", "kk"].contains(String($0.prefix(2))) } == true ? "ru" : "en")
+            ?? (AshaLanguage.systemLanguage.map { $0.hasPrefix("ru") } == true ? "ru" : "en")
         let engines = AshaBlinkEngine.isAvailable ? AshaEngine.allCases.map(\.rawValue) : []
         guard let made = AshaLettersView(["mode": "welcome", "language": language, "sources": [String](), "engines": engines]) else { return false }
         made.wantsLayer = true

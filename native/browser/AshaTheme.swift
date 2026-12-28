@@ -64,7 +64,7 @@ enum AshaTheme: String, CaseIterable {
         case .rose: return "Rose 🌸"
         case .graphite: return "Graphite 🪨"
         case .sunset: return "Sunset 🌅"
-        case .riviera: return "Riviera 🛥️"
+        case .riviera: return "Côte d’Azur 🛥️"
         case .gamer: return "Gamer 🎮"
         }
     }
@@ -508,6 +508,10 @@ final class AshaSettingsWindow: NSWindowController {
         stack.addArrangedSubview(agentStatus)
         NotificationCenter.default.addObserver(self, selector: #selector(agentAccessChanged), name: AshaAgentServer.changed, object: nil)
         addChatModelRows(to: stack)
+        let again = NSButton(title: ashaText("Show First Launch"), target: self, action: #selector(showFirstLaunch))
+        let erase = NSButton(title: ashaText("Erase Everything…"), target: self, action: #selector(eraseProfile))
+        erase.hasDestructiveAction = true
+        stack.addArrangedSubview(settingRow(ashaText("Start Over"), detail: ashaText("First launch shows the pigeon's welcome again and changes none of your data. Erasing deletes sign-ins, passwords, history, bookmarks, tabs, chats and settings, and moves the User Folder to the Trash."), controls: [again, erase]))
         return stack
     }
 
@@ -789,6 +793,12 @@ final class AshaSettingsWindow: NSWindowController {
     @objc private func changeInset(_ sender: NSStepper) { actions.setInset(CGFloat(sender.integerValue)); refresh() }
     @objc private func resetInset() { actions.resetInset(); refresh() }
     @objc private func openPasswords() { actions.showPasswords() }
+    // The same as Help › Meet the Pigeon, whose action the app delegate has.
+    @objc private func showFirstLaunch() {
+        window?.close()
+        NSApp.sendAction(NSSelectorFromString("meetPigeon"), to: NSApp.delegate, from: nil)
+    }
+    @objc private func eraseProfile() { AshaReset.ask() }
     @objc private func changeLanguage(_ sender: NSPopUpButton) {
         guard AshaLanguage.allCases.indices.contains(sender.indexOfSelectedItem) else { return }
         let chosen = AshaLanguage.allCases[sender.indexOfSelectedItem]

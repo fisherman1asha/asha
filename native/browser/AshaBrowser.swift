@@ -721,6 +721,15 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     private var chromeSyncScheduled = false
     private var controlsView: NSView?
     private var tabFolders: [AshaTabFolder] = []
+    // Spaces, once there are two. `tabs`, the folders and the active tab are the ones of
+    // the space in front; the others wait on their shelves.
+    private var spaces: [AshaSpace] = []
+    private var spaceID: UUID?
+    private var shelves: [UUID: (tabs: [BrowserTab], folders: [AshaTabFolder], active: UUID?)] = [:]
+    private var everyTab: [BrowserTab] { tabs + shelves.values.flatMap(\.tabs) }
+    private var menuSpaceID: UUID?
+    private let spaceBar = AshaSpaceBar()
+    private lazy var spaceBarHeight = spaceBar.heightAnchor.constraint(equalToConstant: 0)
     private var menuTabID: UUID?
     private var menuFolderID: UUID?
     var onSessionChange: (() -> Void)?
@@ -775,7 +784,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     private var pageZoom: CGFloat = 1
     var onBecameActive: ((BrowserWindowController) -> Void)?
     var onClosed: ((BrowserWindowController) -> Void)?
-    private var tabsTitleLabel: NSView?
+    private var tabsTitleLabel: NSTextField?
     private let newTabButton = NSButton()
     private let closeTrafficLight = TrafficLightButton(kind: .close)
     private let minimizeTrafficLight = TrafficLightButton(kind: .minimize)
@@ -839,7 +848,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         get { let value = UserDefaults.standard.double(forKey: "asha-chat-share"); return value == 0 ? 0.5 : CGFloat(value) }
         set { UserDefaults.standard.set(Double(newValue), forKey: "asha-chat-share") }
     }
-    private lazy var tabsToBottom = tabsScroll.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor, constant: -8)
+    private lazy var tabsToBottom = spaceBar.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor, constant: -8)
     private var tabsAboveChat: NSLayoutConstraint?
     private var chatTop: NSLayoutConstraint?
     // Sidebar rows in order, for working out where a dragged tab lands.
@@ -1001,6 +1010,8 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         let tabsTitle = NSTextField(labelWithString: ashaText("Tabs"))
         tabsTitle.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
         tabsTitle.textColor = .secondaryLabelColor
+        tabsTitle.lineBreakMode = .byTruncatingTail
+        tabsTitle.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         tabsTitle.translatesAutoresizingMaskIntoConstraints = false
         tabStack.orientation = .vertical
         tabStack.alignment = .leading
@@ -1018,6 +1029,12 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         sidebar.addSubview(tabsTitle)
         sidebar.addSubview(newTabButton)
         sidebar.addSubview(tabsScroll)
+        spaceBar.isHidden = true
+        spaceBar.onSelect = { [weak self] in self?.selectSpace($0) }
+        spaceBar.onMenu = { [weak self] in self?.showSpaceMenu($0, in: $1) }
+        spaceBar.onAdd = { [weak self] in self?.newSpace() }
+        spaceBar.onSwipe = { [weak self] in self?.selectAdjacentSpace($0) }
+        sidebar.addSubview(spaceBar)
         configureButton(chatButton, symbol: "bubble.left", action: #selector(toggleChat), help: AshaPigeon.title)
         if AshaPigeon.isOn { chatButton.image = AshaPigeon.icon }
         chatButton.isHidden = isPrivate
@@ -1110,7 +1127,8 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         edge.onDrag = { [weak self] x in
             guard let self, self.sidebarVisible else { return }
             Self.sidebarWidth = x.isNaN ? Self.defaultSidebarWidth : x - self.sidebar.frame.minX
-            self.sidebarWidthConstraint?.constant = Self.sidebarWidth
+            self.fitBarButtons()
+            self.refreshSpaceBar()
             self.scheduleChromeSync()
             if AshaTabSize.current == .icons { self.rootMaterial.layoutSubtreeIfNeeded(); self.drawTabs() }
         }
@@ -1176,11 +1194,16 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
             newTabButton.centerYAnchor.constraint(equalTo: tabsTitle.centerYAnchor),
             chatButton.centerYAnchor.constraint(equalTo: tabsTitle.centerYAnchor),
             chatButton.trailingAnchor.constraint(equalTo: newTabButton.leadingAnchor, constant: -2),
+            tabsTitle.trailingAnchor.constraint(lessThanOrEqualTo: chatButton.leadingAnchor, constant: -4),
             newTabButton.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -10),
             tabsScroll.topAnchor.constraint(equalTo: tabsTitle.bottomAnchor, constant: 9),
             tabsScroll.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor),
             tabsScroll.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor),
             tabsToBottom,
+            spaceBar.topAnchor.constraint(equalTo: tabsScroll.bottomAnchor),
+            spaceBar.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor),
+            spaceBar.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor),
+            spaceBarHeight,
             tabsDocument.widthAnchor.constraint(equalTo: tabsScroll.contentView.widthAnchor),
             tabStack.topAnchor.constraint(equalTo: tabsDocument.topAnchor, constant: 4),
             tabStack.leadingAnchor.constraint(equalTo: tabsDocument.leadingAnchor, constant: 8),
@@ -1292,6 +1315,18 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         }
         NSLayoutConstraint.activate(side ? capsuleInSidebar + toolsInSidebar : capsuleInBar + toolsInCapsule + [stepsTrailingFull])
     }
+    // Beside the sidebar the bar is only as wide as the sidebar: its buttons draw
+    // together first, and the sidebar stops narrowing where they would be cut off.
+    private var barButtonCount: CGFloat { downloadsButton.isHidden ? 5 : 6 }
+    private var barButtonsRoom: CGFloat { shownSidebarWidth - 78 - chromeInset - windowRightStrokeCompensation }
+    private var shownSidebarWidth: CGFloat {
+        guard barBesideSidebar else { return Self.sidebarWidth }
+        return max(Self.sidebarWidth, 78 + barButtonCount * 24 + (barButtonCount - 1) * 2 + chromeInset + windowRightStrokeCompensation)
+    }
+    private func fitBarButtons() {
+        if sidebarVisible { sidebarWidthConstraint?.constant = shownSidebarWidth }
+        (controlsView as? NSStackView)?.spacing = barBesideSidebar ? max(2, min(8, (barButtonsRoom - barButtonCount * 24) / (barButtonCount - 1))) : 8
+    }
     private var layoutReady = false
     private func refreshAddressSteps() {
         // Nothing moves until the window's views are in place and tied together.
@@ -1316,6 +1351,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
             barBesideSidebar = beside
             NSLayoutConstraint.deactivate(beside ? [toolbarFullWidth, contentBelowBar, musicBelowBar] : [toolbarSidebarWidth, contentAtTop, musicAtTop])
             NSLayoutConstraint.activate(beside ? [toolbarSidebarWidth, contentAtTop, musicAtTop] : [toolbarFullWidth, contentBelowBar, musicBelowBar])
+            fitBarButtons()
             rootMaterial.layoutSubtreeIfNeeded()
         }
         addressSteps.isHidden = !on
@@ -1577,7 +1613,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         updateBookmarkControls()
         let blocker = AshaContentBlocker.shared
         let reload = notification.userInfo?[AshaContentBlocker.reloadPagesKey] as? Bool == true
-        let views = [webView].compactMap { $0 } + tabs.compactMap(\.parked)
+        let views = [webView].compactMap { $0 } + everyTab.compactMap(\.parked)
         for view in views {
             blocker.apply(to: view, for: view.url)
             if reload, view.url?.scheme == "http" || view.url?.scheme == "https" { view.reload() }
@@ -1770,7 +1806,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
                 tabsAboveChat?.isActive = false
                 let area: NSView = large ? contentContainer : sidebar
                 chatTop = large ? panel.topAnchor.constraint(equalTo: contentContainer.topAnchor) : panel.topAnchor.constraint(equalTo: area.topAnchor)
-                tabsAboveChat = tabsScroll.bottomAnchor.constraint(equalTo: panel.topAnchor, constant: -2)
+                tabsAboveChat = spaceBar.bottomAnchor.constraint(equalTo: panel.topAnchor, constant: -2)
                 NSLayoutConstraint.activate([
                     chatTop!,
                     panel.leadingAnchor.constraint(equalTo: area.leadingAnchor),
@@ -1794,6 +1830,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         tabsAboveChat?.isActive = split
         if !webChromeVisible {
             for view in [bookmarksSection, tabsTitleLabel, newTabButton, tabsScroll] as [NSView?] { view?.isHidden = side && !split }
+            spaceBar.isHidden = side && !split || spaces.isEmpty
         }
         chatButton.isHidden = isPrivate || (side && !split) || webChromeVisible
         scheduleChromeSync()
@@ -1970,6 +2007,15 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         let moveItem = NSMenuItem(title: ashaText("Move to Folder"), action: nil, keyEquivalent: "")
         moveItem.submenu = move
         menu.addItem(moveItem)
+        if !isPrivate {
+            let there = NSMenu()
+            there.autoenablesItems = false
+            for space in spaces where space.id != spaceID { there.addItem(menuItem(space.name, #selector(moveTabToSpaceFromMenu(_:)), space.id)) }
+            there.addItem(menuItem(ashaText("New Space…"), #selector(moveTabToSpaceFromMenu(_:))))
+            let spaceItem = NSMenuItem(title: ashaText("Move to Space"), action: nil, keyEquivalent: "")
+            spaceItem.submenu = there
+            menu.addItem(spaceItem)
+        }
         menu.addItem(.separator())
         menu.addItem(menuItem(ashaText("Close Tab"), #selector(closeTabFromMenu)))
         popUpMenu(menu, in: view)
@@ -2028,18 +2074,182 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         }
     }
 
+    // MARK: Spaces
+
+    func newSpace() { askForSpace { [weak self] in self?.makeSpace(named: $0, moving: nil) } }
+
+    private func askForSpace(_ done: @escaping (String) -> Void) {
+        guard !isPrivate else { NSSound.beep(); return }
+        ashaAskForText(title: ashaText("Space Name"), value: "", confirm: ashaText("Create"), window: window) { raw in
+            let name = String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+            if !name.isEmpty { done(name) }
+        }
+    }
+
+    // The tabs already open become the first space.
+    private func makeSpace(named name: String, moving tab: UUID?) {
+        if spaces.isEmpty {
+            let first = AshaSpace(id: UUID(), name: ashaText("Main"), icon: AshaSpace.icons[0])
+            spaces = [first]
+            spaceID = first.id
+        }
+        let space = AshaSpace(id: UUID(), name: name, icon: AshaSpace.freshIcon(besides: spaces))
+        spaces.append(space)
+        shelves[space.id] = (tabs: [], folders: [], active: nil)
+        if let tab { moveTab(tab, toSpace: space.id); refreshSpaceBar() } else { selectSpace(space.id) }
+    }
+
+    func selectSpace(_ id: UUID, tab wanted: UUID? = nil) {
+        guard id != spaceID, let here = spaceID, let shelf = shelves[id] else { return }
+        defer { DispatchQueue.main.async { [weak self] in self?.updateMuffling() } }
+        let forward = (spaces.firstIndex { $0.id == id } ?? 0) > (spaces.firstIndex { $0.id == here } ?? 0)
+        faviconTask?.cancel()
+        parkActiveSurface()
+        if let index = spaces.firstIndex(where: { $0.id == here }) { spaces[index].theme = AshaThemeStore.shared.selected.rawValue }
+        shelves[id] = nil
+        shelves[here] = (tabs: tabs, folders: tabFolders, active: activeTabID)
+        spaceID = id
+        tabs = shelf.tabs.isEmpty ? [BrowserTab(url: homeURL, title: ashaText("New Tab"))] : shelf.tabs
+        tabFolders = shelf.folders
+        let active = tabs.first { $0.id == wanted ?? shelf.active } ?? tabs[tabs.count - 1]
+        activeTabID = active.id
+        expandFolder(of: active)
+        // Each space keeps the theme it was left in.
+        if !AshaThemeStore.shared.followsSystem, let theme = spaces.first(where: { $0.id == id })?.theme.flatMap(AshaTheme.init(rawValue:)), theme != AshaThemeStore.shared.selected {
+            AshaThemeStore.shared.select(theme)
+        }
+        refreshSpaceBar()
+        renderTabs()
+        if !webChromeVisible, sidebarVisible, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            tabsScroll.wantsLayer = true
+            let turn = CATransition()
+            turn.type = .push
+            turn.subtype = forward ? .fromRight : .fromLeft
+            turn.duration = 0.22
+            turn.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            tabsScroll.layer?.add(turn, forKey: "space")
+            drawTabs()
+        }
+        show(active)
+        hibernateBackgroundTabs(olderThan: 15 * 60)
+    }
+
+    func selectAdjacentSpace(_ offset: Int) {
+        guard spaces.count > 1, let index = spaces.firstIndex(where: { $0.id == spaceID }) else { return }
+        selectSpace(spaces[(index + offset + spaces.count) % spaces.count].id)
+    }
+
+    func selectSpace(shortcut number: Int) {
+        if spaces.indices.contains(number - 1) { selectSpace(spaces[number - 1].id) }
+    }
+
+    private func moveTab(_ id: UUID, toSpace space: UUID) {
+        guard shelves[space] != nil, let index = tabs.firstIndex(where: { $0.id == id }) else { return }
+        let tab = tabs[index]
+        if id == activeTabID {
+            if tabs.count == 1 { tabs.append(BrowserTab(url: homeURL, title: ashaText("New Tab"))) }
+            selectTab(tabs[index + 1 < tabs.count ? index + 1 : index - 1].id)
+        }
+        tabs.removeAll { $0.id == id }
+        tab.folder = nil
+        shelves[space]?.tabs.append(tab)
+        pruneFolders()
+        renderTabs()
+    }
+
+    private func refreshSpaceBar() {
+        spaceBarHeight.constant = spaces.isEmpty ? 0 : 32
+        spaceBar.isHidden = spaces.isEmpty || tabsScroll.isHidden
+        tabsTitleLabel?.stringValue = spaces.first { $0.id == spaceID }?.name ?? ashaText("Tabs")
+        guard !spaces.isEmpty else { return }
+        spaceBar.show(spaces, current: spaceID, palette: AshaThemeStore.shared.selected.palette, width: shownSidebarWidth)
+    }
+
+    private func showSpaceMenu(_ id: UUID, in view: NSView) {
+        menuSpaceID = id
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.addItem(menuItem(ashaText("Rename…"), #selector(renameSpace)))
+        let icons = NSMenu()
+        icons.autoenablesItems = false
+        for icon in AshaSpace.icons {
+            let item = menuItem("", #selector(setSpaceIcon(_:)), icon, on: spaces.first { $0.id == id }?.icon == icon)
+            item.image = NSImage(systemSymbolName: icon, accessibilityDescription: icon)
+            icons.addItem(item)
+        }
+        let iconItem = NSMenuItem(title: ashaText("Icon"), action: nil, keyEquivalent: "")
+        iconItem.submenu = icons
+        menu.addItem(iconItem)
+        menu.addItem(.separator())
+        menu.addItem(menuItem(ashaText("Remove Space, Keep Tabs"), #selector(removeSpace)))
+        popUpMenu(menu, in: view)
+    }
+
+    @objc private func renameSpace() {
+        guard let id = menuSpaceID, let space = spaces.first(where: { $0.id == id }) else { return }
+        ashaAskForText(title: ashaText("Space Name"), value: space.name, confirm: ashaText("Save"), window: window) { [weak self] raw in
+            let name = String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+            guard let self, !name.isEmpty, let index = self.spaces.firstIndex(where: { $0.id == id }) else { return }
+            self.spaces[index].name = name
+            self.refreshSpaceBar()
+            self.renderTabs()
+        }
+    }
+
+    @objc private func setSpaceIcon(_ sender: NSMenuItem) {
+        guard let icon = sender.representedObject as? String, let index = spaces.firstIndex(where: { $0.id == menuSpaceID }) else { return }
+        spaces[index].icon = icon
+        refreshSpaceBar()
+        renderTabs()
+    }
+
+    // Its tabs join the space beside it.
+    @objc private func removeSpace() {
+        guard let id = menuSpaceID, spaces.count > 1, let index = spaces.firstIndex(where: { $0.id == id }) else { return }
+        let heir = spaces[index > 0 ? index - 1 : 1].id
+        if id == spaceID { selectSpace(heir) }
+        guard let shelf = shelves.removeValue(forKey: id) else { return }
+        if heir == spaceID {
+            tabs += shelf.tabs
+            tabFolders += shelf.folders
+        } else {
+            shelves[heir]?.tabs += shelf.tabs
+            shelves[heir]?.folders += shelf.folders
+        }
+        spaces.remove(at: index)
+        if spaces.count == 1 { spaces = []; spaceID = nil }
+        refreshSpaceBar()
+        renderTabs()
+    }
+
+    @objc private func moveTabToSpaceFromMenu(_ sender: NSMenuItem) {
+        guard let tab = menuTabID else { return }
+        if let space = sender.representedObject as? UUID { moveTab(tab, toSpace: space) }
+        else { askForSpace { [weak self] in self?.makeSpace(named: $0, moving: tab) } }
+    }
+
     // MARK: Session
 
     var savedState: AshaSavedWindow {
         let frame = window?.frame ?? .zero
         return AshaSavedWindow(
-            tabs: tabs.map { AshaSavedTab(id: $0.id, url: $0.url.absoluteString, title: $0.title, folder: $0.folder, icon: $0.iconDataURL) },
+            tabs: tabs.map(saved),
             folders: tabFolders, activeTab: activeTabID, sidebarVisible: sidebarVisible || sidebarBeforeHidingToolbar && !toolbarVisible,
-            frame: [frame.minX, frame.minY, frame.width, frame.height])
+            frame: [frame.minX, frame.minY, frame.width, frame.height],
+            spaces: spaces.isEmpty ? nil : spaces.map { space in
+                let shelf = shelves[space.id]
+                return AshaSavedSpace(id: space.id, name: space.name, icon: space.icon, theme: space.id == spaceID ? AshaThemeStore.shared.selected.rawValue : space.theme,
+                                      tabs: shelf?.tabs.map(saved) ?? [], folders: shelf?.folders ?? [], activeTab: shelf?.active)
+            },
+            space: spaceID)
     }
 
-    private func restore(_ saved: AshaSavedWindow, in window: NSWindow) -> Bool {
-        let restored = saved.tabs.compactMap { item -> BrowserTab? in
+    private func saved(_ tab: BrowserTab) -> AshaSavedTab {
+        AshaSavedTab(id: tab.id, url: tab.url.absoluteString, title: tab.title, folder: tab.folder, icon: tab.iconDataURL)
+    }
+
+    private func restored(_ saved: [AshaSavedTab]) -> [BrowserTab] {
+        saved.compactMap { item -> BrowserTab? in
             // Tabs saved while internal pages used the old address.
             let address = item.url.hasPrefix("asha://") ? "browser://" + item.url.dropFirst("asha://".count) : item.url
             guard let url = URL(string: address), surfaceKind(for: url) != nil else { return nil }
@@ -2048,8 +2258,18 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
             if let icon = item.icon, let comma = icon.firstIndex(of: ","), let data = Data(base64Encoded: String(icon[icon.index(after: comma)...])) { tab.icon = NSImage(data: data) }
             return tab
         }
-        guard !restored.isEmpty else { return false }
-        tabs = restored
+    }
+
+    private func restore(_ saved: AshaSavedWindow, in window: NSWindow) -> Bool {
+        let front = restored(saved.tabs)
+        guard !front.isEmpty else { return false }
+        tabs = front
+        if let kept = saved.spaces, kept.count > 1, let current = saved.space {
+            spaces = kept.map { AshaSpace(id: $0.id, name: $0.name, icon: $0.icon, theme: $0.theme) }
+            spaceID = current
+            for space in kept where space.id != current { shelves[space.id] = (tabs: restored(space.tabs), folders: space.folders, active: space.activeTab) }
+            refreshSpaceBar()
+        }
         tabFolders = saved.folders
         pruneFolders()
         let active = tabs.first { $0.id == saved.activeTab } ?? tabs[tabs.count - 1]
@@ -2079,6 +2299,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     }
 
     private func selectTab(_ id: UUID) {
+        if let home = shelves.first(where: { $0.value.tabs.contains { $0.id == id } })?.key { selectSpace(home, tab: id); return }
         guard id != activeTabID, let tab = tabs.first(where: { $0.id == id }) else { return }
         defer { DispatchQueue.main.async { [weak self] in self?.updateMuffling() } }
         faviconTask?.cancel()
@@ -2288,7 +2509,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     func hibernateBackgroundTabs(olderThan age: TimeInterval, always: Bool = false) {
         guard always || AshaFlags.shared.isEnabled(AshaFlags.tabHibernation) else { return }
         let cutoff = Date().addingTimeInterval(-age)
-        for tab in tabs where tab.id != activeTabID && tab.lastActive <= cutoff && !tab.pictureInPicture {
+        for tab in everyTab where tab.id != activeTabID && tab.lastActive <= cutoff && !tab.pictureInPicture {
             guard let view = tab.parked else { continue }
             view.evaluateJavaScript(Self.hibernationProbe) { [weak self, weak tab] value, _ in
                 guard let self, let tab, tab.id != self.activeTabID, !tab.pictureInPicture, value as? Bool != true, tab.parked === view else { return }
@@ -2312,7 +2533,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     }
 
     private func updateResponsiveLayout(animated: Bool) {
-        let width: CGFloat = sidebarVisible ? Self.sidebarWidth : 0
+        let width: CGFloat = sidebarVisible ? shownSidebarWidth : 0
         rootMaterial.layoutSubtreeIfNeeded()
         if sidebarVisible { sidebar.isHidden = false }
         applyChat()
@@ -2320,6 +2541,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         refreshAddressSteps()
         sidebarEdge?.isHidden = !sidebarVisible
         sidebarWidthConstraint?.constant = width
+        fitBarButtons()
         sidebarButton.contentTintColor = AshaThemeStore.shared.selected.palette.accent
         scheduleChromeSync()
         settingsWindow?.refreshValues()
@@ -2346,7 +2568,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
 
     func windowWillClose(_ notification: Notification) {
         releaseWebSurface()
-        tabs.forEach(releaseParked)
+        everyTab.forEach(releaseParked)
         stopWebChrome()
         onClosed?(self)
     }
@@ -2460,7 +2682,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         AshaFastFullscreen.isEnabled = enabled
         if !enabled { stopFastFullscreen() }
         if let webView { AshaFastFullscreen.apply(to: webView) }
-        for tab in tabs { if let view = tab.parked { AshaFastFullscreen.apply(to: view) } }
+        for tab in everyTab { if let view = tab.parked { AshaFastFullscreen.apply(to: view) } }
     }
 
     // MARK: Music
@@ -2797,7 +3019,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         var commands = AshaCommandMatcher.menuCommands(NSApp.mainMenu, skipping: [
             NSSelectorFromString("openRecent:"), NSSelectorFromString("openSavedBookmark:"), NSSelectorFromString("showCommands")
         ])
-        for tab in tabs where tab.id != activeTabID {
+        for tab in everyTab where tab.id != activeTabID {
             commands.append(AshaCommand(id: "tab:\(tab.id)", title: tab.title, detail: displayAddress(for: tab.url), keywords: [tab.url.absoluteString],
                                         symbol: "square.on.square") { [weak self] _ in self?.selectTab(tab.id) })
         }
@@ -2889,7 +3111,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     // MARK: Picture in Picture
 
     private func tab(for view: WKWebView) -> BrowserTab? {
-        view === webView ? activeTab : tabs.first { $0.parked === view }
+        view === webView ? activeTab : everyTab.first { $0.parked === view }
     }
 
     // Runs in the main frame first, then in the frame of an embedded player.
@@ -2932,7 +3154,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
 
     @objc private func pictureInPictureSettingsChanged() {
         let script = AshaPictureInPicture.buttonScript(AshaPictureInPicture.showsVideoButton)
-        for view in [webView].compactMap({ $0 }) + tabs.compactMap(\.parked) {
+        for view in [webView].compactMap({ $0 }) + everyTab.compactMap(\.parked) {
             view.evaluateJavaScript(script) { _, _ in }
             installScripts(on: view.configuration.userContentController, for: view.url)
         }
@@ -2949,11 +3171,11 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
             }
         }
         let memory = result == KERN_SUCCESS ? Double(info.resident_size) / 1_048_576 : 0
-        let background = tabs.filter { $0.id != activeTabID && $0.parked != nil }.count
-        let sleeping = tabs.filter { $0.id != activeTabID && $0.parked == nil && $0.url.scheme != "browser" }.count
+        let background = everyTab.filter { $0.id != activeTabID && $0.parked != nil }.count
+        let sleeping = everyTab.filter { $0.id != activeTabID && $0.parked == nil && $0.url.scheme != "browser" }.count
         let alert = NSAlert()
         alert.messageText = ashaText("Browser Stats")
-        alert.informativeText = ashaText("Browser itself: %.0f MB. Pages run in separate WebKit processes and aren't counted here.\nTabs: %d, live in background: %d, sleeping: %d.", memory, tabs.count, background, sleeping)
+        alert.informativeText = ashaText("Browser itself: %.0f MB. Pages run in separate WebKit processes and aren't counted here.\nTabs: %d, live in background: %d, sleeping: %d.", memory, everyTab.count, background, sleeping)
         if let window { alert.beginSheetModal(for: window) } else { alert.runModal() }
     }
 
@@ -3014,7 +3236,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
             suggestionEngine = AshaSuggestionEngine(AshaSuggestionInput(
                 history: isPrivate ? [] : AshaHistoryStore.shared.entries,
                 bookmarks: AshaBookmarkStore.shared.bookmarks,
-                tabs: tabs.filter { $0.id != activeTabID }.map { .init(id: $0.id, title: $0.title, url: $0.url) }))
+                tabs: everyTab.filter { $0.id != activeTabID }.map { .init(id: $0.id, title: $0.title, url: $0.url) }))
         }
         if commandCache == nil { commandCache = paletteCommands() }
         commandMatches.removeAll()
@@ -3086,7 +3308,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
             DispatchQueue.main.async { match.command.run(match.argument) }
             return
         }
-        if case let .tab(id) = suggestion.kind, tabs.contains(where: { $0.id == id }) {
+        if case let .tab(id) = suggestion.kind, everyTab.contains(where: { $0.id == id }) {
             addressField.stringValue = displayAddress(for: currentURL)
             selectTab(id)
             return
@@ -3216,6 +3438,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         tabsTitleLabel?.isHidden = hidden
         newTabButton.isHidden = hidden
         tabsScroll.isHidden = hidden
+        spaceBar.isHidden = hidden || spaces.isEmpty
         bookmarksSection.isHidden = hidden
         // The page view must lie above the sidebar glass and below the page surface.
         if hidden { rootMaterial.addSubview(sidebar, positioned: .below, relativeTo: chrome?.webView) }
@@ -3347,6 +3570,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         lyricsView?.apply(palette)
         addressCapsule.applyTint(theme.glassTint, opacity: 0.28)
         findBar.applyTheme(theme)
+        refreshSpaceBar()
         progress.color = palette.accent
         for label in sidebar.subviews.compactMap({ $0 as? NSTextField }) { label.textColor = palette.secondary }
         contentContainer.layer?.backgroundColor = NSColor.clear.cgColor
@@ -3647,7 +3871,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     func blinkViewDidChange(_ view: AshaBlinkView) {
         guard view === blinkView else {
             // A background tab's page renamed itself.
-            if let tab = tabs.first(where: { $0.parkedBlink === view }) {
+            if let tab = everyTab.first(where: { $0.parkedBlink === view }) {
                 if let url = view.currentURL { tab.url = url }
                 if !view.title.isEmpty { tab.title = view.title }
                 renderTabs()
@@ -3688,7 +3912,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
 
     @objc private func engineChanged() {
         guard !isPrivate else { return }
-        for tab in tabs where tab.id != activeTabID { releaseParked(tab) }
+        for tab in everyTab where tab.id != activeTabID { releaseParked(tab) }
         let url = blinkView?.currentURL ?? webView?.url ?? currentURL
         guard surfaceKind(for: url) == .web else { return }
         releaseWebSurface()
@@ -3938,7 +4162,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
 
     @objc private func privacyChanged() {
         let settings = AshaPrivacyStore.shared.settings
-        let views = [webView].compactMap { $0 } + tabs.compactMap(\.parked)
+        let views = [webView].compactMap { $0 } + everyTab.compactMap(\.parked)
         for view in views {
             if #available(macOS 14.0, *) { view.configuration.websiteDataStore.proxyConfigurations = AshaPrivacy.proxyConfigurations(settings) }
             AshaPrivacy.applyTrackingPrevention(settings, to: view.configuration.websiteDataStore)
@@ -4100,7 +4324,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
                   ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
             self.faviconTask?.cancel()
             let key = url.absoluteString as NSString
-            if let cached = faviconCache.object(forKey: key), let tabID, let tab = self.tabs.first(where: { $0.id == tabID }) {
+            if let cached = faviconCache.object(forKey: key), let tabID, let tab = self.everyTab.first(where: { $0.id == tabID }) {
                 tab.icon = cached
                 if let icon = tab.iconDataURL { AshaBookmarkStore.shared.setIcon(icon, for: tab.url) }
                 self.renderTabs()
@@ -4116,7 +4340,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
                       let image = downsampledFavicon(data) else { return }
                 faviconCache.setObject(image, forKey: key, cost: Int(image.size.width * image.size.height) * 4)
                 DispatchQueue.main.async {
-                    guard let tabID, let tab = self.tabs.first(where: { $0.id == tabID }) else { return }
+                    guard let tabID, let tab = self.everyTab.first(where: { $0.id == tabID }) else { return }
                     tab.icon = image
                     if let icon = tab.iconDataURL { AshaBookmarkStore.shared.setIcon(icon, for: tab.url) }
                     self.renderTabs()
@@ -4282,11 +4506,13 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     private func showDownloadsButton() {
         guard downloadsButton.isHidden else { return }
         NSAnimationContext.runAnimationGroup { _ in downloadsButton.animator().isHidden = false }
+        fitBarButtons()
     }
 
     @objc private func downloadsChanged() {
         let downloads = AshaDownloads.shared
         downloadsButton.isHidden = downloads.items.isEmpty
+        fitBarButtons()
         let running = downloads.active.count
         let symbol = running > 0 ? "arrow.down.circle.dotted" : "arrow.down.circle"
         downloadsButton.image = NSImage(systemSymbolName: symbol, accessibilityDescription: ashaText("Downloads"))
@@ -4303,6 +4529,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         popover.contentViewController = controller
         downloadsPopover = popover
         downloadsButton.isHidden = false
+        fitBarButtons()
         popover.show(relativeTo: downloadsButton.bounds, of: downloadsButton, preferredEdge: .maxY)
     }
 
@@ -4337,7 +4564,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     // A background page whose process died is loaded again when its tab is selected.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         if webView === self.webView { webView.reload(); return }
-        for tab in tabs {
+        for tab in everyTab {
             if tab.parked === webView { releaseParked(tab) }
         }
     }
@@ -4397,7 +4624,7 @@ extension BrowserWindowController {
         }
     }
     var agentActiveTab: UUID? { activeTabID }
-    func agentHas(_ id: UUID) -> Bool { tabs.contains { $0.id == id } }
+    func agentHas(_ id: UUID) -> Bool { everyTab.contains { $0.id == id } }
 
     func agentOpen(_ url: URL) -> UUID? {
         openInNewTab(url)
@@ -4529,7 +4756,7 @@ extension BrowserWindowController {
 
     func agentIsLoading(_ id: UUID) -> Bool {
         if id == activeTabID { return webView?.isLoading ?? blinkView?.isLoading ?? false }
-        guard let tab = tabs.first(where: { $0.id == id }) else { return false }
+        guard let tab = everyTab.first(where: { $0.id == id }) else { return false }
         return tab.parked?.isLoading ?? tab.parkedBlink?.isLoading ?? false
     }
 
@@ -4538,7 +4765,7 @@ extension BrowserWindowController {
     var agentCommands: [AshaCommand] { paletteCommands() }
 
     func agentEvaluate(_ id: UUID, _ script: String, completion: @escaping (Any?, String?) -> Void) {
-        guard let tab = tabs.first(where: { $0.id == id }) else { completion(nil, "No such tab."); return }
+        guard let tab = everyTab.first(where: { $0.id == id }) else { completion(nil, "No such tab."); return }
         let web = id == activeTabID ? webView : tab.parked
         let blink = id == activeTabID ? blinkView : tab.parkedBlink
         if let web {
@@ -5361,6 +5588,15 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         tabs.addItem(.separator())
         for number in 1...8 { add(tabs, ashaText("Tab %d", number), #selector(selectNumberedTab(_:)), String(number), tag: number, id: "Tab \(number)") }
         add(tabs, "Last Tab", #selector(selectNumberedTab(_:)), "9", tag: 9)
+        tabs.addItem(.separator())
+        add(tabs, "New Space…", #selector(newSpace), "s", [.control, .option])
+        add(tabs, "Next Space", #selector(nextSpace), arrow(NSRightArrowFunctionKey), [.control, .option])
+        add(tabs, "Previous Space", #selector(previousSpace), arrow(NSLeftArrowFunctionKey), [.control, .option])
+        for number in 1...9 {
+            let item = add(tabs, ashaText("Space %d", number), #selector(selectNumberedSpace(_:)), String(number), .control, tag: number, id: "Space \(number)")
+            item.isHidden = true
+            item.allowsKeyEquivalentWhenHidden = true
+        }
 
         let music = submenu("Music")
         add(music, "Play or Pause", #selector(musicPlayPause), "p", [.command, .control])
@@ -5446,6 +5682,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
     @objc private func toggleTranslation() { browser?.toggleTranslation() }
     @objc private func saveAllTabs() { browser?.saveAllTabsToBookmarks() }
     @objc private func newTabFolder() { browser?.createFolderForActiveTab() }
+    @objc private func newSpace() { browser?.newSpace() }
+    @objc private func nextSpace() { browser?.selectAdjacentSpace(1) }
+    @objc private func previousSpace() { browser?.selectAdjacentSpace(-1) }
+    @objc private func selectNumberedSpace(_ sender: NSMenuItem) { browser?.selectSpace(shortcut: sender.tag) }
     @objc private func showBookmarks() { browser?.showBookmarks() }
     @objc private func showPasswords() { browser?.showPasswords() }
     @objc private func fillPassword() { browser?.fillPassword() }
@@ -5574,7 +5814,9 @@ struct AshaBrowserMain {
     static func main() {
         // A code agent's MCP connection: a bridge to the running Asha, no window.
         if CommandLine.arguments.dropFirst().first == "--mcp" { AshaAgentBridge.run() }
-        // Before any store opens its files: bring over what Apsa saved.
+        // Before any store opens its files: erase the profile if the user asked to start over.
+        if !CommandLine.arguments.contains("--self-test") { AshaReset.runIfAsked() }
+        // Then bring over what Apsa saved.
         if !CommandLine.arguments.contains("--self-test") { AshaMigration.run() }
         if CommandLine.arguments.contains("--self-test") {
             let sel = NSSelectorFromString("showCorrectionIndicatorOfType:primaryString:alternativeStrings:forStringInRect:view:completionHandler:")

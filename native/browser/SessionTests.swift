@@ -45,6 +45,21 @@ import Foundation
         precondition(clean.count == 1 && clean[0].tabs[0].icon == nil && clean[0].tabs[0].folder == nil)
         precondition(clean[0].folders.isEmpty && clean[0].activeTab == b)
 
+        // Spaces: each keeps its own tabs, and a file from before them still opens.
+        let home = AshaSavedSpace(id: UUID(), name: "Главное", icon: "house", theme: "fisherman", tabs: [], folders: [], activeTab: nil)
+        let school = AshaSavedSpace(id: UUID(), name: "Школа", icon: "graduationcap", theme: nil, tabs: [AshaSavedTab(id: c, url: "https://example.org/", title: "C", folder: UUID(), icon: nil)], folders: [], activeTab: UUID())
+        var spaced = window
+        spaced.spaces = [home, school]; spaced.space = home.id
+        store.save([spaced]); store.saveNow()
+        let back = store.load()
+        precondition(back.count == 1 && back[0].tabs == window.tabs && back[0].space == home.id && back[0].spaces?.count == 2)
+        precondition(back[0].spaces?[1].tabs.first?.folder == nil && back[0].spaces?[1].activeTab == c && back[0].spaces?[0] == home)
+        spaced.space = UUID()
+        store.save([spaced]); store.saveNow()
+        precondition(store.load() == [window], "spaces without a front one are dropped, the tabs stay")
+        let old = try! JSONSerialization.data(withJSONObject: [["tabs": [["id": a.uuidString, "url": "https://example.com/", "title": "A"]], "folders": [], "sidebarVisible": true]])
+        precondition(try! JSONDecoder().decode([AshaSavedWindow].self, from: old)[0].spaces == nil)
+
         store.restoresTabs = false
         store.saveNow()
         Thread.sleep(forTimeInterval: 0.2)

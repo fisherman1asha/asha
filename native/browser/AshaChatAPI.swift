@@ -74,6 +74,12 @@ enum AshaAPIKeychain {
         add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         SecItemAdd(add as CFDictionary, nil)
     }
+
+    // One call may delete one item, so it repeats until none is left.
+    static func removeAll() {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
+        for _ in 0..<50 where SecItemDelete(query as CFDictionary) != errSecSuccess { break }
+    }
 }
 
 // The conversation so far, in the provider's own format, kept until New Chat.

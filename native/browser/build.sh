@@ -74,6 +74,7 @@ xcrun swiftc \
   "$SCRIPT_DIR/AshaFastFullscreen.swift" \
   "$SCRIPT_DIR/AshaContentBlocker.swift" \
   "$SCRIPT_DIR/AshaSessionStore.swift" \
+  "$SCRIPT_DIR/AshaSpaces.swift" \
   "$SCRIPT_DIR/AshaSessionCookies.swift" \
   "$SCRIPT_DIR/AshaPasskeys.swift" \
   "$SCRIPT_DIR/AshaPasswordStore.swift" \
@@ -122,6 +123,7 @@ xcrun swiftc \
   "$SCRIPT_DIR/AshaImport.swift" \
   "$SCRIPT_DIR/AshaDownloads.swift" \
   "$SCRIPT_DIR/AshaMigration.swift" \
+  "$SCRIPT_DIR/AshaReset.swift" \
   "$SCRIPT_DIR/AshaShortcuts.swift" \
   -O \
   -target arm64-apple-macos13.0 \

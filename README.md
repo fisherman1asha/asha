@@ -1,78 +1,78 @@
 # Asha
 
-Браузер для macOS с двумя движками (WebKit и Blink), встроенным ИИ-чатом,
-музыкальным плеером и одной папкой для всего, что ты настраиваешь.
-Работает целиком без мышки. Бесплатно, без аккаунтов и подписок.
+**English** · [Українська](README.uk.md) · [Русский](README.ru.md)
 
-A macOS browser with two engines (WebKit and Blink), a built-in AI chat, a
-music player, and one folder for everything you customise. Everything works
-from the keyboard. Free, with no accounts or subscriptions.
+A Mac browser with a pigeon living in it. Two engines (WebKit and Blink), a built-in AI
+chat, a music player, and one folder for everything you customise. Works entirely from
+the keyboard. Free, with no accounts or subscriptions.
 
-## Что умеет
+**[Download Asha.dmg](https://github.com/fisherman1asha/asha/releases/latest/download/Asha.dmg)** · [website](https://fisherman1asha.github.io/asha/)
 
-- **Голубь.** В Asha живёт механический голубь в костюме, собранный из букв. Он встречает
-  на первом запуске и перестраивается из букв твоего имени, на новой вкладке показывает
-  время и собирается из того, что ты печатаешь, а в чате отвечает. Выключается в
-  `browser://flags`.
-- **Два движка.** WebKit — родной для Mac и самый лёгкий. Blink (Chromium) —
-  для сайтов, которые работают только в Chrome. Переключение сохраняет вход на сайтах.
-- **Чат с ИИ.** Claude Code, Codex, ключ Anthropic или OpenAI, или Ollama на этом
-  Mac. Видит открытые вкладки, кликает, пишет на страницах, управляет плеером.
-  Голосовой режим с перебиванием.
-- **User Folder** (`~/Asha`): `chrome.css`, скрипты, расширения, `settings.json`,
-  загрузки и заметки — в одной обычной папке, без профилей. Чат сразу читает
-  скачанные файлы.
-- **Наблюдатели.** «Скажи, когда появятся билеты» — Asha проверяет страницу по
-  таймеру и присылает уведомление.
-- **Руки на Mac.** С Full Control чат открывает приложения, меняет громкость,
-  запускает AppleScript и Команды (Shortcuts).
-- **Скрипты страниц** в `~/Asha/Scripts` с заголовками `// @match`, как у userscripts.
-- **Расширения Chrome и Firefox** в WebKit (macOS 15.4+), из папки, `.crx`, `.xpi`
-  или прямо со страницы магазина.
-- **Музыкальный плеер** для любого сайта: эффекты (slowed, reverb, bass и другие),
-  приглушение при уходе со вкладки.
-- **Без мышки:** `F` подписывает все кнопки на странице, `Shift+F` показывает и
-  скрытые; `⌥⌘M` — клавиатурная мышь; стрелки по сообщениям и чатам.
-- Блокировка рекламы (EasyList), режим чтения с проверкой моделью (она отвечает номерами
-  кусков страницы, поэтому дописать ничего не может), перевод страниц на устройстве,
-  пароли, картинка в картинке, темы и свой интерфейс через `chrome.css`.
+## What it does
 
-## Сочетания клавиш
+- **The pigeon.** A mechanical pigeon in a suit, made of letters. He meets you on the first
+  launch and rebuilds himself from your name, shows the time on a new tab and forms from
+  whatever you type there, and answers in the chat. Turn him off in `browser://flags`.
+- **Two engines.** WebKit is the Mac's own and the lightest. Blink (Chromium) is for sites
+  that only work in Chrome. Switching keeps you signed in.
+- **Spaces.** Each has its own tabs, folders and theme. Swipe over the sidebar to switch.
+- **AI chat.** Claude Code, Codex, an Anthropic or OpenAI key, or Ollama on your Mac. It sees
+  your open tabs, clicks, types on pages and controls the player. Voice mode lets you interrupt.
+- **User Folder** (`~/Asha`): `chrome.css`, scripts, extensions, `settings.json`, downloads
+  and notes in one ordinary folder. The chat can read the files you download.
+- **Watchers and a morning report.** "Tell me when the tickets show up": Asha checks the page
+  and lets you know. Once a day the news fits in three lines on the start page.
+- **Hands on your Mac.** With Full Control on, the chat opens apps, changes the volume, and
+  runs AppleScript and Shortcuts.
+- **Page scripts** in `~/Asha/Scripts` with `// @match` headers, like userscripts.
+- **Chrome and Firefox extensions** in WebKit (macOS 15.4+), from a folder, a `.crx`, an `.xpi`
+  or straight from the store page.
+- **A music player** for any site, with effects (slowed, reverb, bass and more), that turns the
+  sound down when you leave the tab.
+- **No mouse needed.** `F` labels every button on the page, `Shift+F` the hidden ones too;
+  `⌥⌘M` is a keyboard mouse; arrows move through messages and chats.
+- Ad blocking (EasyList), a reader mode a model can check (it answers with the numbers of
+  page pieces, so it can't add a word), on-device page translation, passwords, picture in
+  picture, themes, and your own interface through `chrome.css`.
 
-| Клавиши | Что делает |
+## Shortcuts
+
+| Keys | What they do |
 |---|---|
-| `⌘J` | Писать в чат |
-| `⌘⇧J` | Голосовой режим |
-| `⌃⌘J` | Список чатов, выбор стрелками |
-| `⌥↑` в чате | Выбрать сообщение: стрелки, Return — правка, `⌘C` — копировать |
-| `⌥⌘J` | Голос из любого приложения |
-| `⌥⌘O` | Вложить в чат файлы, выделенные в Finder (из любого приложения) |
-| `⌥⌘E` | Быстрая заметка из любого приложения |
-| `⌥⌘U` | Открыть User Folder |
-| `F` / `Shift+F` | Подписи кнопок на странице / вместе со скрытыми |
-| `⌥⌘M` | Клавиатурная мышь: стрелки, Return — клик, `⌘Return` — правый клик |
-| `⌘L` | Адресная строка ↔ страница |
-| `⌘K` | Все команды |
+| `⌘J` | Write in the chat |
+| `⌘⇧J` | Voice mode |
+| `⌃⌘J` | List of chats, picked with the arrows |
+| `⌥↑` in the chat | Select a message: arrows, Return to edit, `⌘C` to copy |
+| `⌥⌘J` | Voice from any app |
+| `⌥⌘O` | Attach the files selected in Finder to the chat (from any app) |
+| `⌥⌘E` | Quick note from any app |
+| `⌥⌘U` | Open the User Folder |
+| `⌃⌥S`, `⌃1`–`⌃9` | New space, switch spaces |
+| `F` / `Shift+F` | Label the buttons on a page / hidden ones too |
+| `⌥⌘M` | Keyboard mouse: arrows, Return to click, `⌘Return` to right-click |
+| `⌘L` | Address bar ↔ page |
+| `⌘K` | Every command |
 
-## Установка
+## Installing
 
-Скачай `Asha.zip` в [Releases](../../releases), распакуй и перетащи Asha в
-«Программы». Сборка подписана локально, без Apple Developer ID, поэтому при
-первом запуске открой её правым кликом › «Открыть».
+Download [Asha.dmg](https://github.com/fisherman1asha/asha/releases/latest/download/Asha.dmg),
+open it and drag Asha to Applications. The build has no Apple Developer ID signature, so macOS
+will say it doesn't know the developer. Go to System Settings › Privacy & Security and press
+“Open Anyway”.
 
-Нужна macOS 13 или новее на Apple Silicon. Расширения требуют macOS 15.4.
+You need macOS 13 or later on Apple silicon. Extensions need macOS 15.4.
 
-## Сборка
+## Building
 
 ```bash
-native/browser/fetch-cef.sh   # Chromium Embedded Framework, для движка Blink
-native/browser/build.sh       # собирает Asha Browser.app в корне репозитория
+native/browser/fetch-cef.sh   # Chromium Embedded Framework, for the Blink engine
+native/browser/build.sh       # builds Asha Browser.app in the root of the repository
 ```
 
-Нужны Xcode Command Line Tools.
+You need the Xcode Command Line Tools.
 
-## Сторонние компоненты
+## Third-party components
 
-- [Chromium Embedded Framework](https://bitbucket.org/chromiumembedded/cef) — BSD-лицензия.
-- [EasyList](https://easylist.to) — правила блокировки, GPLv3 / CC BY-SA 3.0.
-- [Mozilla Readability](https://github.com/mozilla/readability) — режим чтения, Apache 2.0.
+- [Chromium Embedded Framework](https://bitbucket.org/chromiumembedded/cef), BSD licence.
+- [EasyList](https://easylist.to), blocking rules, GPLv3 / CC BY-SA 3.0.
+- [Mozilla Readability](https://github.com/mozilla/readability), reader mode, Apache 2.0.

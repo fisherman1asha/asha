@@ -22,7 +22,8 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
 
     private let bird = AshaPigeonView(height: 22)
     private let titleLabel = NSTextField(labelWithString: "")
-    private let backendPicker = NSPopUpButton(frame: .zero, pullsDown: false)
+    // The model is picked from the pigeon's own menu; its name takes no room here.
+    private let backendButton = NSButton()
     private let transcript = NSStackView()
     private lazy var headerLeading: NSLayoutConstraint = NSLayoutConstraint()
     private let scroll = NSScrollView()
@@ -79,15 +80,18 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
         bird.isHidden = !AshaPigeon.isOn
         title.font = .systemFont(ofSize: 12, weight: .semibold)
         title.textColor = .secondaryLabelColor
-        // Plain text with the theme's colour, like the rest of the sidebar header.
-        backendPicker.isBordered = false
-        backendPicker.font = .systemFont(ofSize: 12, weight: .semibold)
-        backendPicker.contentTintColor = palette.secondary
-        (backendPicker.cell as? NSPopUpButtonCell)?.arrowPosition = .arrowAtBottom
-        backendPicker.target = self
-        backendPicker.action = #selector(backendChosen)
-        backendPicker.setAccessibilityLabel(ashaText("Agent"))
-        backendPicker.isHidden = true
+        // In a narrow sidebar the name gives way, never the buttons.
+        title.lineBreakMode = .byTruncatingTail
+        title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        backendButton.title = ""
+        backendButton.isBordered = false
+        backendButton.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: ashaText("Agent"))
+        backendButton.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 8, weight: .bold)
+        backendButton.contentTintColor = palette.secondary
+        backendButton.target = self
+        backendButton.action = #selector(showBackends)
+        backendButton.setAccessibilityLabel(ashaText("Agent"))
+        backendButton.isHidden = true
         let newChat = Self.button("square.and.pencil", ashaText("New Chat"), self, #selector(newChat))
         let close = Self.button("sidebar.squares.left", ashaText("Show Tabs"), self, #selector(closePanel))
         for (button, from) in [(expandButton, Self.button("arrow.up.left.and.arrow.down.right", ashaText("Big Chat"), self, #selector(toggleLarge))),
@@ -108,7 +112,7 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
         tintedButtons = [newChat, expandButton, splitButton, closeButton]
         let buttons = NSStackView(views: [newChat, expandButton, splitButton, closeButton])
         buttons.spacing = 2
-        let header = NSStackView(views: [bird, title, backendPicker, NSView(), buttons])
+        let header = NSStackView(views: [bird, title, backendButton, NSView(), buttons])
         headerLeading = header.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 15)
         header.orientation = .horizontal
         header.spacing = 4
@@ -347,9 +351,9 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
         openSteps.removeAll()
         record = saved
         answerTurn = nil
-        if let backend = AshaChatBackend(rawValue: saved.backend), let index = backends.firstIndex(of: backend) {
+        if let backend = AshaChatBackend(rawValue: saved.backend), backends.contains(backend) {
             AshaChatBackend.saved = backend
-            backendPicker.selectItem(at: index)
+            nameBackend()
         }
         sessionBackend = AshaChatBackend(rawValue: saved.backend)
         session = saved.session
@@ -416,10 +420,9 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
     }
 
     private func fillBackends() {
-        backendPicker.removeAllItems()
-        backendPicker.addItems(withTitles: backends.map(\.title))
-        backendPicker.isHidden = backends.count < 2
-        if let index = backends.firstIndex(of: AshaChatBackend.saved) { backendPicker.selectItem(at: index) }
+        backendButton.isHidden = backends.count < 2
+        bird.onPress = backends.count < 2 ? nil : { [weak self] in self?.showBackends() }
+        nameBackend()
         refreshNotice()
     }
 
@@ -427,9 +430,25 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
         backends.contains(AshaChatBackend.saved) ? AshaChatBackend.saved : backends.first
     }
 
-    @objc private func backendChosen() {
-        guard backends.indices.contains(backendPicker.indexOfSelectedItem) else { return }
-        AshaChatBackend.saved = backends[backendPicker.indexOfSelectedItem]
+    private func nameBackend() { backendButton.toolTip = backend?.title }
+
+    @objc private func showBackends() {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        for (index, found) in backends.enumerated() {
+            let item = NSMenuItem(title: found.title, action: #selector(backendChosen(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = index
+            item.state = found == backend ? .on : .off
+            menu.addItem(item)
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: backendButton.isFlipped ? backendButton.bounds.maxY + 4 : -4), in: backendButton)
+    }
+
+    @objc private func backendChosen(_ sender: NSMenuItem) {
+        guard backends.indices.contains(sender.tag) else { return }
+        AshaChatBackend.saved = backends[sender.tag]
+        nameBackend()
         refreshNotice()
     }
 
@@ -797,7 +816,7 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
     // The theme's colours, or chrome.css's when it draws the interface.
     @objc private func recolor() {
         let colors = AshaChatColors.current
-        backendPicker.contentTintColor = colors.secondary
+        backendButton.contentTintColor = colors.secondary
         noticeText.textColor = colors.secondary
         sendButton.contentTintColor = colors.accent
         attachButton.contentTintColor = colors.secondary
