@@ -95,7 +95,7 @@ final class AshaPasswordsView: NSView, NSSearchFieldDelegate {
         addSubview(header)
         addSubview(scroll)
         let wide = header.widthAnchor.constraint(equalTo: widthAnchor, constant: -56)
-        wide.priority = .defaultHigh
+        wide.priority = NSLayoutConstraint.Priority(490)
         NSLayoutConstraint.activate([
             header.topAnchor.constraint(equalTo: topAnchor, constant: 24),
             header.centerXAnchor.constraint(equalTo: centerXAnchor),

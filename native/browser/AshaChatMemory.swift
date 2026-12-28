@@ -5,9 +5,19 @@ import Foundation
 // user with the remember tool, which every new chat starts with.
 
 enum AshaChatNotes {
-    static let limit = 6_000
+    static let limit = 20_000
 
-    static var file: URL { AshaChatHistory.folder.appendingPathComponent("About You.txt") }
+    // Memory.md in the User Folder, so the user can read and edit it. Notes
+    // kept before it moved there come along once.
+    static var file: URL {
+        if let synced = AshaPhoneSync.memoryFile { return synced }
+        let file = AshaAgentServer.folder.appendingPathComponent("Memory.md")
+        let old = AshaChatHistory.folder.appendingPathComponent("About You.txt")
+        if !FileManager.default.fileExists(atPath: file.path), FileManager.default.fileExists(atPath: old.path) {
+            try? FileManager.default.moveItem(at: old, to: file)
+        }
+        return file
+    }
 
     static func read() -> String {
         (try? String(contentsOf: file, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

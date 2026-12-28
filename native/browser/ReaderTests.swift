@@ -104,6 +104,20 @@ import WebKit
             precondition(!runs.contains { $0.link?.scheme == "javascript" })
         } else { fatalError("expected a paragraph") }
 
+        // Text that stands beside blocks, with no element of its own, is not lost.
+        probe.loadHTMLString("<!doctype html><title>x</title><ul><li>Пункт со вложенным<ul><li>Внутри</li></ul></li></ul><div>Голый <b>текст</b><p>Абзац</p></div>", baseURL: URL(string: "https://example.org/"))
+        spin(0.8)
+        var loose: [AshaReaderPiece]?
+        probe.callAsyncJavaScript(resources.blocks, arguments: [:], in: nil, in: .page) { result in
+            if case let .success(value) = result { loose = (value as? [[String: Any]])?.compactMap(AshaReaderPiece.init) } else { loose = [] }
+        }
+        while loose == nil { spin(0.01) }
+        precondition(loose!.map(\.text) == ["Пункт со вложенным", "Внутри", "Голый текст", "Абзац"], "\(loose!.map(\.text))")
+
+        // The model answers with numbers, and an answer that lost its place is refused.
+        func verdict(_ keep: String, _ last: Int) -> AshaReaderCheck.Verdict? { AshaReaderCheck.parse("{\"article\": true, \"keep\": \"\(keep)\", \"last\": \(last)}", pieces: loose!) }
+        precondition(verdict("0-1,3", 3) == .keep([0, 1, 3]) && verdict("0-1", 2) == nil && verdict("0-9", 3) == nil && verdict("", 3) == nil)
+
         // A page that breaks built-ins for itself cannot break extraction.
         precondition(read("<!doctype html><title>Заголовок</title><script>JSON.stringify = () => 'broken'; Array.from = null;</script><article><p>\(body)</p><p>\(body)</p></article>") != nil)
 

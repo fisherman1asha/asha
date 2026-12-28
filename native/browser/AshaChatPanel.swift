@@ -6,6 +6,10 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
     var onClose: (() -> Void)?
     // Sharing the sidebar with the tabs, and where the line between them is dragged to (window y).
     var onSplit: (() -> Void)?
+    var onExpand: (() -> Void)?
+    private let expandButton = NSButton()
+    private var largeColumn: [NSLayoutConstraint] = []
+    private(set) var isLarge = false
     var onDivider: ((CGFloat) -> Void)?
     private let splitButton = NSButton()
     private let closeButton = NSButton()
@@ -16,8 +20,11 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
     // The tab in front, described for the agent.
     var currentTab: (() -> String?)?
 
+    private let bird = AshaPigeonView(height: 22)
+    private let titleLabel = NSTextField(labelWithString: "")
     private let backendPicker = NSPopUpButton(frame: .zero, pullsDown: false)
     private let transcript = NSStackView()
+    private lazy var headerLeading: NSLayoutConstraint = NSLayoutConstraint()
     private let scroll = NSScrollView()
     private weak var transcriptView: AshaTranscriptView?
     private let input = AshaChatInput()
@@ -67,7 +74,9 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
         translatesAutoresizingMaskIntoConstraints = false
         let palette = AshaChatColors.current
 
-        let title = NSTextField(labelWithString: ashaText("Chat"))
+        let title = titleLabel
+        title.stringValue = AshaPigeon.title
+        bird.isHidden = !AshaPigeon.isOn
         title.font = .systemFont(ofSize: 12, weight: .semibold)
         title.textColor = .secondaryLabelColor
         // Plain text with the theme's colour, like the rest of the sidebar header.
@@ -81,7 +90,8 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
         backendPicker.isHidden = true
         let newChat = Self.button("square.and.pencil", ashaText("New Chat"), self, #selector(newChat))
         let close = Self.button("sidebar.squares.left", ashaText("Show Tabs"), self, #selector(closePanel))
-        for (button, from) in [(splitButton, Self.button("rectangle.split.1x2", ashaText("Share Sidebar with Tabs"), self, #selector(toggleSplit))), (closeButton, close)] {
+        for (button, from) in [(expandButton, Self.button("arrow.up.left.and.arrow.down.right", ashaText("Big Chat"), self, #selector(toggleLarge))),
+                               (splitButton, Self.button("rectangle.split.1x2", ashaText("Share Sidebar with Tabs"), self, #selector(toggleSplit))), (closeButton, close)] {
             button.isBordered = false
             button.image = from.image
             button.symbolConfiguration = from.symbolConfiguration
@@ -95,10 +105,11 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
         divider.isHidden = true
         divider.translatesAutoresizingMaskIntoConstraints = false
         addSubview(divider)
-        tintedButtons = [newChat, splitButton, closeButton]
-        let buttons = NSStackView(views: [newChat, splitButton, closeButton])
+        tintedButtons = [newChat, expandButton, splitButton, closeButton]
+        let buttons = NSStackView(views: [newChat, expandButton, splitButton, closeButton])
         buttons.spacing = 2
-        let header = NSStackView(views: [title, backendPicker, NSView(), buttons])
+        let header = NSStackView(views: [bird, title, backendPicker, NSView(), buttons])
+        headerLeading = header.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 15)
         header.orientation = .horizontal
         header.spacing = 4
         header.alignment = .centerY
@@ -129,7 +140,7 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
         notice.addArrangedSubview(noticeText)
         notice.addArrangedSubview(allow)
 
-        input.placeholderString = ashaText("Ask about this page")
+        input.placeholderString = AshaPigeon.placeholder
         input.font = .systemFont(ofSize: 13)
         input.isBezeled = false
         input.drawsBackground = false
@@ -225,7 +236,7 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
             divider.leadingAnchor.constraint(equalTo: leadingAnchor),
             divider.trailingAnchor.constraint(equalTo: trailingAnchor),
             divider.heightAnchor.constraint(equalToConstant: 12),
-            header.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 15),
+            headerLeading,
             header.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
             header.heightAnchor.constraint(equalToConstant: 22),
             notice.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 9),
@@ -246,10 +257,14 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
                 return hug
             }(),
             document.heightAnchor.constraint(greaterThanOrEqualTo: scroll.contentView.heightAnchor),
-            transcript.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: 8),
-            transcript.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -8),
-            field.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-            field.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            Self.yielding(transcript.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: 8)),
+            Self.yielding(transcript.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -8)),
+            transcript.leadingAnchor.constraint(greaterThanOrEqualTo: document.leadingAnchor, constant: 8),
+            transcript.trailingAnchor.constraint(lessThanOrEqualTo: document.trailingAnchor, constant: -8),
+            Self.yielding(field.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8)),
+            Self.yielding(field.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8)),
+            field.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 8),
+            field.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8),
             field.bottomAnchor.constraint(equalTo: bottomAnchor),
             input.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: 11),
             input.trailingAnchor.constraint(equalTo: voiceButton.leadingAnchor, constant: -2),
@@ -292,6 +307,7 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(recolor), name: AshaThemeStore.changed, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(refreshNotice), name: AshaAgentServer.changed, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(findBackends), name: AshaAPIProvider.changed, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(pigeonChanged), name: AshaFlags.changed, object: nil)
         findBackends()
         showRecent()
     }
@@ -302,8 +318,10 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
     private func showRecent() {
         transcript.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let records = AshaChatHistory.load().prefix(8)
-        showingRecent = !records.isEmpty
-        guard showingRecent else { return }
+        let greets = AshaPigeon.isOn
+        showingRecent = greets || !records.isEmpty
+        if greets { addRow(AshaPigeonGreeting()) }
+        guard !records.isEmpty else { return }
         let heading = NSTextField(labelWithString: ashaText("Recent"))
         heading.font = .systemFont(ofSize: 12, weight: .semibold)
         heading.textColor = AshaChatColors.current.secondary
@@ -376,6 +394,14 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
         button.contentTintColor = AshaChatColors.current.accent
         button.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
         return button
+    }
+
+    // Text put in the field for the user to finish, such as a quoted passage.
+    func draft(_ text: String) {
+        let written = input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        input.stringValue = written.isEmpty ? text : written + "\n" + text
+        focusInput()
+        fitInput()
     }
 
     // The caret goes after what is already written, instead of selecting it all.
@@ -539,8 +565,19 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
         return true
     }
 
+    // The flag was switched: the name, the bird and an empty chat follow at once.
+    @objc private func pigeonChanged() {
+        let on = AshaPigeon.isOn
+        guard bird.isHidden == on else { return }
+        bird.isHidden = !on
+        titleLabel.stringValue = AshaPigeon.title
+        input.placeholderString = AshaPigeon.placeholder
+        if run == nil, showingRecent || record == nil { showRecent() }
+    }
+
     private func updateSendButton() {
         let running = run != nil
+        if !running { bird.mood = .idle } else if bird.mood == .idle || bird.mood == .sulking { bird.mood = .thinking }
         sendButton.image = NSImage(systemSymbolName: running ? "stop.circle.fill" : "arrow.up.circle.fill", accessibilityDescription: nil)
         sendButton.toolTip = running ? ashaText("Stop") : ashaText("Send")
         sendButton.setAccessibilityLabel(sendButton.toolTip)
@@ -618,6 +655,7 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
             answerText += chunk
             let shown = AshaChatParser.plain(answerText).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !shown.isEmpty else { return }
+            bird.mood = .talking
             closeSteps()
             if let answer { answer.stringValue = shown } else { answer = add(shown, user: false) }
             voice?.answer(shown)
@@ -631,7 +669,8 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
         case let .step(tool):
             // A new step ends the text before it; what follows is a new answer.
             if let answer { voice?.answerBreak(answer.stringValue); self.answer = nil; answerTurn = nil; answerText = "" }
-            let title = AshaChatParser.stepTitle(tool)
+            bird.mood = .reading
+            let title = AshaPigeon.stepTitle(tool)
             if let lastStep, lastStep.stringValue.hasPrefix(title) { return }
             lastStep = addStep(title)
             keepTurn(.step, title)
@@ -641,6 +680,7 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
             add(message, user: false, failed: true)
             keepTurn(.failure, message)
             finish()
+            if message != ashaText("Stopped.") { bird.mood = .sulking }
         }
     }
 
@@ -746,6 +786,10 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
             }
         }
         closeSteps()
+        if isLarge {
+            // A saved chat opened in the big chat takes its full width.
+            DispatchQueue.main.async { [weak self] in self?.refreshWrapping() }
+        }
     }
 
     // The theme's colours, or chrome.css's when it draws the interface.
@@ -779,6 +823,71 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
     // MARK: Sharing the sidebar
 
     @objc private func toggleSplit() { onSplit?() }
+    @objc private func toggleLarge() { onExpand?() }
+
+    // Gives way to the big chat's centred column. Below the window's own size
+    // (500), or the column's limit would shrink the window to fit it.
+    private static func yielding(_ constraint: NSLayoutConstraint) -> NSLayoutConstraint {
+        constraint.priority = NSLayoutConstraint.Priority(490)
+        return constraint
+    }
+
+    // Command-plus and Command-minus while in the chat, kept for every chat.
+    private static var textZoom: CGFloat {
+        get { let value = UserDefaults.standard.double(forKey: "asha-chat-zoom"); return value == 0 ? 1 : CGFloat(value) }
+        set { UserDefaults.standard.set(Double(newValue), forKey: "asha-chat-zoom") }
+    }
+    private var textSize: CGFloat { ((isLarge ? 16 : 13) * Self.textZoom).rounded() }
+
+    // A factor makes the text larger or smaller; nil puts back the usual size.
+    func zoom(_ factor: CGFloat?) {
+        Self.textZoom = factor.map { min(max(Self.textZoom * $0, 0.7), 2.5) } ?? 1
+        AshaMessageText.fontSize = textSize
+        input.font = .systemFont(ofSize: textSize)
+        layoutSubtreeIfNeeded()
+        refreshWrapping()
+        fitInput()
+    }
+
+    // The big chat fills the page's place: a centred column, larger text.
+    func setLarge(_ on: Bool) {
+        guard on != isLarge else { return }
+        isLarge = on
+        if largeColumn.isEmpty, let document = scroll.documentView {
+            largeColumn = [
+                transcript.centerXAnchor.constraint(equalTo: document.centerXAnchor),
+                transcript.widthAnchor.constraint(lessThanOrEqualToConstant: 760),
+                field.centerXAnchor.constraint(equalTo: centerXAnchor),
+                field.widthAnchor.constraint(lessThanOrEqualToConstant: 820)
+            ]
+        }
+        if on { NSLayoutConstraint.activate(largeColumn) } else { NSLayoutConstraint.deactivate(largeColumn) }
+        let size = textSize
+        AshaMessageText.fontSize = size
+        input.font = .systemFont(ofSize: size)
+        expandButton.image = NSImage(systemSymbolName: on ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", accessibilityDescription: nil)
+        expandButton.toolTip = on ? ashaText("Small Chat") : ashaText("Big Chat")
+        expandButton.setAccessibilityLabel(expandButton.toolTip)
+        splitButton.isHidden = on
+        if on {
+            closeButton.toolTip = ashaText("Close Chat")
+            closeButton.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: nil)
+            closeButton.setAccessibilityLabel(closeButton.toolTip)
+        }
+        layoutSubtreeIfNeeded()
+        refreshWrapping()
+        fitInput()
+    }
+
+    // Every message wraps to the width it has now.
+    func refreshWrapping() {
+        func walk(_ view: NSView) {
+            if let text = view as? AshaMessageText { text.refreshWrap() }
+            view.subviews.forEach(walk)
+        }
+        walk(transcript)
+        layoutSubtreeIfNeeded()
+    }
 
     func setSplit(_ on: Bool) {
         divider.isHidden = !on
@@ -786,6 +895,8 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
         splitButton.image = NSImage(systemSymbolName: on ? "rectangle" : "rectangle.split.1x2", accessibilityDescription: nil)
         splitButton.toolTip = on ? ashaText("Chat Only") : ashaText("Share Sidebar with Tabs")
         splitButton.setAccessibilityLabel(splitButton.toolTip)
+        // The big chat keeps its own close button.
+        guard !isLarge else { return }
         closeButton.toolTip = on ? ashaText("Close Chat") : ashaText("Show Tabs")
         closeButton.image = NSImage(systemSymbolName: on ? "xmark" : "sidebar.squares.left", accessibilityDescription: nil)
         closeButton.setAccessibilityLabel(closeButton.toolTip)
@@ -800,6 +911,7 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
 
     @objc private func startVoice() {
         guard voice == nil, canSend else { return }
+        NotificationCenter.default.post(name: Notification.Name("AshaVoiceStarted"), object: nil)
         let written = record?.turns.filter { $0.kind == .user }.map(\.text) ?? []
         let typed = AshaChatHistory.load().prefix(10).flatMap { $0.turns.filter { $0.kind == .user }.map(\.text) }
         let voice = AshaVoice(locale: AshaVoice.guessLocale(from: typed + written))
@@ -834,6 +946,7 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
         guard let voice else { return }
         self.voice = nil
         voice.stop()
+        NotificationCenter.default.post(name: Notification.Name("AshaVoiceEnded"), object: nil)
         voiceStrip.isHidden = true
         field.isHidden = false
         aboveVoice.isActive = false
@@ -1138,6 +1251,8 @@ private final class AshaChatRecentRow: NSView, AshaPickable {
 // A message's text. It wraps at the width the message row offers, 11 in from
 // each side, and leaves the mouse to the transcript, which selects across messages.
 final class AshaMessageText: NSTextView {
+    // Larger in the big chat.
+    static var fontSize: CGFloat = 13
     private let color: NSColor
     private var wrapWidth: CGFloat = 240
 
@@ -1167,7 +1282,7 @@ final class AshaMessageText: NSTextView {
     var stringValue: String {
         get { string }
         set {
-            textStorage?.setAttributedString(NSAttributedString(string: newValue, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: color]))
+            textStorage?.setAttributedString(NSAttributedString(string: newValue, attributes: [.font: NSFont.systemFont(ofSize: Self.fontSize), .foregroundColor: color]))
             invalidateIntrinsicContentSize()
         }
     }
@@ -1193,6 +1308,13 @@ final class AshaMessageText: NSTextView {
     }
     override func layout() {
         super.layout()
+        updateWrapWidth()
+    }
+    func refreshWrap() {
+        if length > 0, (textStorage?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)?.pointSize != Self.fontSize {
+            textStorage?.addAttribute(.font, value: NSFont.systemFont(ofSize: Self.fontSize), range: NSRange(location: 0, length: length))
+        }
+        wrapWidth = 0
         updateWrapWidth()
     }
     @objc private func updateWrapWidth() {

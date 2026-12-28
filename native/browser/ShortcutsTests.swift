@@ -223,6 +223,20 @@ import AppKit
         let browserDefaults = ["cmd ,", "cmd h", "opt cmd h", "cmd q", "cmd n", "shift cmd n", "cmd t", "shift cmd t", "cmd o", "cmd l", "cmd w", "shift cmd w", "cmd p", "shift cmd l", "opt cmd p", "cmd z", "shift cmd z", "cmd x", "cmd c", "cmd v", "cmd a", "cmd f", "cmd g", "shift cmd g", "cmd k", "cmd e", "shift cmd m", "ctrl cmd f", "cmd r", "opt cmd r", "cmd .", "shift cmd r", "opt cmd l", "shift cmd p", "opt cmd t", "opt cmd a", "cmd =", "cmd +", "cmd -", "cmd 0", "opt cmd [", "opt cmd ]", "cmd [", "cmd ]", "shift cmd h", "cmd y", "cmd d", "shift cmd d", "opt cmd b", "shift cmd b", "ctrl tab", "ctrl shift tab", "shift cmd ]", "shift cmd [", "opt cmd right", "opt cmd left", "opt cmd n", "cmd 9", "ctrl cmd p", "ctrl cmd right", "ctrl cmd left", "ctrl cmd ]", "ctrl cmd [", "ctrl cmd up", "ctrl cmd down", "ctrl cmd 0", "ctrl cmd l", "ctrl cmd m", "cmd m"]
         for text in browserDefaults { precondition(combo(combo(text).text) == combo(text), text) }
 
+        // A file from an older Asha gains the actions added since, keeping its keys.
+        let older = root.appendingPathComponent("older")
+        try! FileManager.default.createDirectory(at: older, withIntermediateDirectories: true)
+        try! "New Tab: cmd 1\nSave:\n".write(to: older.appendingPathComponent("shortcuts.txt"), atomically: true, encoding: .utf8)
+        let upgraded = AshaShortcuts(folder: older)
+        upgraded.attach(to: main)
+        let upgradedText = upgraded.current!
+        precondition(upgradedText.contains("Next Tab:") && upgradedText.contains("Flags:"), upgradedText)
+        precondition(newTab.keyEquivalent == "1" && save.keyEquivalent == "", "the user's keys stay")
+        // A file with a line Asha can't read is added to at the end, not rewritten.
+        try! "Nonsense line\nNew Tab: cmd 1\n".write(to: upgraded.file, atomically: true, encoding: .utf8)
+        upgraded.attach(to: main)
+        precondition(upgraded.current!.hasPrefix("Nonsense line\nNew Tab: cmd 1\n") && upgraded.current!.contains("\nSave:") && upgraded.current!.contains("\nFlags:"), upgraded.current!)
+
         print("ShortcutsTests passed")
     }
 }

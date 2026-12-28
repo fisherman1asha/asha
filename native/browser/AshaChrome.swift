@@ -10,7 +10,7 @@ enum AshaChromeCommand {
     case toggleBookmark, toggleBookmarksSection, toggleSiteBlocking, toggleTranslation, toggleAddressTools
     case selectTab(UUID), closeTab(UUID), openBookmark(UUID), bookmarkMenu(UUID)
     case tabMenu(UUID), toggleFolder(UUID), folderMenu(UUID)
-    case address(String)
+    case address(String), typing(String)
 
     init?(_ body: [String: Any]) {
         guard let name = body["command"] as? String else { return nil }
@@ -42,6 +42,9 @@ enum AshaChromeCommand {
         case "address":
             guard let value = body["value"] as? String, value.utf8.count <= 8_192 else { return nil }
             self = .address(value)
+        case "typing":
+            guard let value = body["value"] as? String, value.utf8.count <= 8_192 else { return nil }
+            self = .typing(value)
         default: return nil
         }
     }

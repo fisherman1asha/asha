@@ -8,6 +8,7 @@ enum AshaUserFolder {
     static var url: URL { AshaChromeStyles.shared.folder }
     static var downloads: URL { sub("Downloads") }
     static var notes: URL { sub("Notes") }
+    static var lyrics: URL { sub("Lyrics") }
 
     private static func sub(_ name: String) -> URL {
         let folder = url.appendingPathComponent(name, isDirectory: true)
@@ -77,7 +78,11 @@ enum AshaUserFolder {
         case "write":
             guard !path.isEmpty, let content = arguments["content"] as? String else { return (false, "path and content are needed.") }
             try? manager.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-            do { try content.write(to: target, atomically: true, encoding: .utf8); return (true, "Saved \(target.path).") }
+            do {
+                try content.write(to: target, atomically: true, encoding: .utf8)
+                if AshaDocuments.isDocument(target) { NotificationCenter.default.post(name: AshaDocuments.changedOnDisk, object: target) }
+                return (true, "Saved \(target.path).")
+            }
             catch { return (false, error.localizedDescription) }
         case "move":
             guard !path.isEmpty, manager.fileExists(atPath: target.path), let to = arguments["to"] as? String, !to.isEmpty else { return (false, "path and to are needed.") }

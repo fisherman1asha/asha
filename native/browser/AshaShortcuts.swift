@@ -215,7 +215,29 @@ final class AshaShortcuts {
         for item in menu.items { if let submenu = item.submenu { walk(submenu, section: submenu.title) } }
         // The first file is a version too, so undo can always come back to it.
         if !FileManager.default.fileExists(atPath: file.path), write(standardText) { recordVersion() }
+        else { addMissingActions() }
         reload()
+    }
+
+    // Actions added in a newer Asha get their lines in the file, so every
+    // shortcut can be found there. The user's own keys stay as written; a file
+    // with lines Asha can't read is only added to at the end, never rewritten.
+    private func addMissingActions() {
+        guard let text = current else { return }
+        let parsed = Self.parse(text, actions: actions)
+        let missing = actions.filter { !parsed.mentioned.contains($0.id) }
+        guard !missing.isEmpty else { return }
+        let updated: String
+        if parsed.problems.isEmpty {
+            updated = Self.text(for: actions, bindings: parsed.bindings)
+        } else {
+            let added = missing.map { action in
+                let keys = action.defaults.map(\.text).joined(separator: ", ")
+                return keys.isEmpty ? action.title + ":" : action.title + ": " + keys
+            }
+            updated = text.trimmingCharacters(in: .newlines) + "\n\n" + added.joined(separator: "\n") + "\n"
+        }
+        if write(updated) { recordVersion() }
     }
 
     // The shortcuts the file asks for, or the standard ones for actions it leaves out.
@@ -325,7 +347,7 @@ final class AshaShortcuts {
         return result
     }
 
-    static func parse(_ text: String, actions: [Action]) -> (bindings: [String: [AshaKeyCombo]], problems: [Problem]) {
+    static func parse(_ text: String, actions: [Action]) -> (bindings: [String: [AshaKeyCombo]], problems: [Problem], mentioned: Set<String>) {
         var names: [String: String] = [:]
         func normalized(_ name: String) -> String {
             name.trimmingCharacters(in: .whitespaces).lowercased().replacingOccurrences(of: "...", with: "…").folding(options: [.diacriticInsensitive], locale: nil)
@@ -375,13 +397,14 @@ final class AshaShortcuts {
             }
             bindings[id] = combos
         }
+        let mentioned = Set(bindings.keys)
         // Actions the file leaves out keep their standard shortcut, unless a line took it.
         for action in actions where bindings[action.id] == nil {
             let kept = action.defaults.filter { owners[$0] == nil }
             for combo in kept { owners[combo] = action.id }
             bindings[action.id] = kept
         }
-        return (bindings, problems)
+        return (bindings, problems, mentioned)
     }
 
     static func describe(_ problem: AshaKeyCombo.Problem, in written: String) -> String {

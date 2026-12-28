@@ -16,6 +16,8 @@ mkdir -p "$RESOURCES_DIR/reader"
 cp "$SCRIPT_DIR/reader/Readability.js" "$SCRIPT_DIR/reader/article.js" "$SCRIPT_DIR/reader/extract.js" "$RESOURCES_DIR/reader/"
 rm -rf "$RESOURCES_DIR/reader/ReaderBlocks.mlmodelc"
 cp -R "$SCRIPT_DIR/reader/ReaderBlocks.mlmodelc" "$RESOURCES_DIR/reader/"
+mkdir -p "$RESOURCES_DIR/pigeon"
+cp "$SCRIPT_DIR/pigeon/letters.html" "$RESOURCES_DIR/pigeon/"
 mkdir -p "$RESOURCES_DIR/adblock"
 cp "$SCRIPT_DIR/adblock/rules.json.deflate" "$RESOURCES_DIR/adblock/"
 mkdir -p "$RESOURCES_DIR/chrome"
@@ -64,9 +66,12 @@ xcrun swiftc \
   "$SCRIPT_DIR/AshaPrivacy.swift" \
   "$SCRIPT_DIR/AshaTranslation.swift" \
   "$SCRIPT_DIR/AshaReader.swift" \
+  "$SCRIPT_DIR/AshaReaderCheck.swift" \
+  "$SCRIPT_DIR/AshaReaderJudge.swift" \
   "$SCRIPT_DIR/AshaFastFullscreen.swift" \
   "$SCRIPT_DIR/AshaContentBlocker.swift" \
   "$SCRIPT_DIR/AshaSessionStore.swift" \
+  "$SCRIPT_DIR/AshaSessionCookies.swift" \
   "$SCRIPT_DIR/AshaPasswordStore.swift" \
   "$SCRIPT_DIR/AshaPasswordAutofill.swift" \
   "$SCRIPT_DIR/AshaPasswordsPage.swift" \
@@ -85,6 +90,8 @@ xcrun swiftc \
   "$SCRIPT_DIR/AshaChatPanel.swift" \
   "$SCRIPT_DIR/AshaChatAPI.swift" \
   "$SCRIPT_DIR/AshaChatMemory.swift" \
+  "$SCRIPT_DIR/AshaPigeon.swift" \
+  "$SCRIPT_DIR/AshaLetters.swift" \
   "$SCRIPT_DIR/AshaExtensions.swift" \
   "$SCRIPT_DIR/AshaUserScripts.swift" \
   "$SCRIPT_DIR/AshaSettingsFile.swift" \
@@ -92,6 +99,8 @@ xcrun swiftc \
   "$SCRIPT_DIR/AshaUserFolder.swift" \
   "$SCRIPT_DIR/AshaWatchers.swift" \
   "$SCRIPT_DIR/AshaKeyboardNav.swift" \
+  "$SCRIPT_DIR/AshaDocuments.swift" \
+  "$SCRIPT_DIR/AshaWakeWord.swift" "$SCRIPT_DIR/AshaPhoneSync.swift" \
   "$SCRIPT_DIR/AshaVoice.swift" \
   "$SCRIPT_DIR/AshaTutorial.swift" \
   "$SCRIPT_DIR/AshaSystemGuards.swift" \
@@ -104,6 +113,7 @@ xcrun swiftc \
   "$SCRIPT_DIR/AshaChromeImages.swift" \
   "$SCRIPT_DIR/AshaMusicScript.swift" \
   "$SCRIPT_DIR/AshaMusicPanel.swift" \
+  "$SCRIPT_DIR/AshaLyrics.swift" \
   "$SCRIPT_DIR/AshaAudioTap.swift" \
   "$SCRIPT_DIR/AshaImport.swift" \
   "$SCRIPT_DIR/AshaDownloads.swift" \

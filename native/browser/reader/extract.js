@@ -60,14 +60,53 @@
       for (const image of element.querySelectorAll("img")) collect(image);
       return;
     }
-    for (const child of element.children) collect(child);
+    // Words standing directly beside blocks, as in <li>Point<ul>…</ul></li>, belong to
+    // no element of their own. They are gathered as loose blocks so nothing is lost.
+    let run = [];
+    const flush = () => {
+      const nodes = run;
+      run = [];
+      if (!nodes.length || !clean(nodes.map(node => node.textContent).join(""))) return;
+      const range = document.createRange();
+      range.setStartBefore(nodes[0]);
+      range.setEndAfter(nodes[nodes.length - 1]);
+      const rect = range.getBoundingClientRect();
+      if (visible(element, style, rect)) blocks.push({ element, style, rect, kind: "text", nodes });
+    };
+    for (const child of element.childNodes) {
+      if (child.nodeType === Node.TEXT_NODE) { run.push(child); continue; }
+      if (child.nodeType !== Node.ELEMENT_NODE) continue;
+      if (blocks.length < MAX_BLOCKS && INLINE.has(child.tagName) && child.tagName !== "IMG" && !child.querySelector("img") && !hasBlockChild(child)) {
+        const inner = getComputedStyle(child);
+        if (inner.display !== "none" && inner.visibility !== "hidden") {
+          if (run.some(node => clean(node.textContent)) || hasTextBeside(child)) { run.push(child); continue; }
+        } else continue;
+      }
+      flush();
+      collect(child);
+    }
+    flush();
+  };
+  // An inline element is part of loose text only when bare words touch it.
+  const hasTextBeside = element => {
+    for (const side of ["previousSibling", "nextSibling"]) {
+      for (let node = element[side]; node; node = node[side]) {
+        if (node.nodeType === Node.TEXT_NODE) { if (clean(node.textContent)) return true; continue; }
+        if (node.nodeType !== Node.ELEMENT_NODE) continue;
+        if (!INLINE.has(node.tagName) || node.tagName === "BR" || node.tagName === "IMG") break;
+      }
+    }
+    return false;
   };
   if (document.body) collect(document.body);
+  // The small model was trained without loose blocks, so its numbers leave them out.
+  const solid = blocks.filter(block => !block.nodes);
+  for (const block of blocks) if (block.nodes) block.text = clean(block.nodes.map(node => node.textContent).join(""));
 
   // The page's own reading column: where most of its running text sits.
   const weights = new Map();
   const sizes = new Map();
-  for (const block of blocks) {
+  for (const block of solid) {
     if (block.kind === "image") continue;
     block.text = clean(block.element.innerText || block.element.textContent);
     const length = block.text.length;
@@ -81,9 +120,9 @@
   const dominant = map => [...map.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
   const columnLeft = dominant(weights) ?? 0;
   const bodySize = dominant(sizes) ?? 16;
-  const totalText = blocks.reduce((sum, block) => sum + (block.text?.length || 0), 0) || 1;
+  const totalText = solid.reduce((sum, block) => sum + (block.text?.length || 0), 0) || 1;
   const parentText = new Map();
-  for (const block of blocks) {
+  for (const block of solid) {
     const parent = block.element.parentElement;
     if (parent) parentText.set(parent, (parentText.get(parent) || 0) + (block.text?.length || 0));
   }
@@ -117,15 +156,20 @@
     return found;
   };
 
+  // Where a block sits, in one word, for the language model.
+  const areaOf = place => place.nav ? "nav" : place.footer ? "footer" : place.dialog ? "dialog" : place.aside ? "aside" : place.form ? "form" : place.header && !place.article && !place.main ? "header" : "";
+  let solidIndex = -1;
   const output = blocks.map((block, index) => {
-    const { element, style, rect, kind } = block;
+    const { element, style, rect, kind, nodes } = block;
+    if (nodes) return { index, element, nodes, kind, tag: element.tagName === "LI" ? "li" : /^H[1-6]$/.test(element.tagName) ? element.tagName.toLowerCase() : "p", text: block.text, features: null, place: areaOf(ancestors(element)), links: 0 };
+    solidIndex += 1;
     const tag = element.tagName;
     const text = block.text ?? clean(element.getAttribute("alt"));
     const length = text.length;
     const links = kind === "image" ? 0 : [...element.querySelectorAll("a")].reduce((sum, link) => sum + clean(link.textContent).length, element.closest("a") ? length : 0);
     const place = ancestors(element);
-    const previous = blocks[index - 1];
-    const next = blocks[index + 1];
+    const previous = solid[solidIndex - 1];
+    const next = solid[solidIndex + 1];
     const size = parseFloat(style.fontSize) || 16;
     const sentences = (text.match(/[.!?…。！？](\s|$)/g) || []).length;
     const features = {
@@ -140,10 +184,10 @@
       main: place.main, article: place.article, nav: place.nav, aside: place.aside, footer: place.footer, header: place.header, form: place.form, dialog: place.dialog,
       list: place.list, negative: Math.min(4, place.negative), positive: Math.min(4, place.positive), fixed: place.fixed, depth: Math.min(40, place.depth),
       parentShare: (parentText.get(element.parentElement) || 0) / totalText, textShare: length / totalText, siblings: Math.min(60, element.parentElement?.children.length || 0),
-      prevLength: Math.log1p(previous?.text?.length || 0), nextLength: Math.log1p(next?.text?.length || 0), position: index / Math.max(1, blocks.length),
+      prevLength: Math.log1p(previous?.text?.length || 0), nextLength: Math.log1p(next?.text?.length || 0), position: solidIndex / Math.max(1, solid.length),
       titleMatch: +(length > 8 && title.includes(text.toLowerCase().slice(0, 60)))
     };
-    return { index, element, kind, tag: tag.toLowerCase(), text, features };
+    return { index, element, kind, tag: tag.toLowerCase(), text, features, place: areaOf(place), links: features.linkDensity };
   });
   globalThis.__ashaReaderBlocks = output;
   // Builds an article from the blocks the model kept. It reads the live page, in this
@@ -155,7 +199,7 @@
         return url.protocol === "http:" || url.protocol === "https:" ? url.href : "";
       } catch (_) { return ""; }
     };
-    const runsOf = element => {
+    const runsOf = (element, nodes) => {
       const runs = [];
       const walk = (node, marks) => {
         if (node.nodeType === Node.TEXT_NODE) {
@@ -172,15 +216,26 @@
         if (node.tagName === "CODE" || node.tagName === "KBD" || node.tagName === "SAMP") next.c = 1;
         for (const child of node.childNodes) walk(child, next);
       };
-      for (const child of element.childNodes) walk(child, {});
+      for (const child of nodes || element.childNodes) walk(child, {});
       return runs;
+    };
+    const depthOf = element => {
+      let depth = -1;
+      for (let node = element.parentElement; node; node = node.parentElement) if (node.tagName === "UL" || node.tagName === "OL") depth += 1;
+      return Math.max(0, depth);
+    };
+    const markerOf = element => {
+      const list = element.parentElement;
+      if (list?.tagName !== "OL") return "•";
+      const items = [...list.children].filter(child => child.tagName === "LI");
+      return `${(parseInt(list.getAttribute("start") || "1", 10) || 1) + items.indexOf(element)}.`;
     };
     const result = [];
     let title = "";
     for (const index of indices) {
       const block = output[index];
       if (!block) continue;
-      const { element, kind, tag } = block;
+      const { element, kind, tag, nodes } = block;
       if (kind === "image") {
         const source = absolute(element.currentSrc || element.getAttribute("src") || "");
         if (source) result.push({ k: "img", src: source, alt: element.getAttribute("alt") || "", cap: "" });
@@ -188,13 +243,13 @@
         result.push({ k: "table", rows: [...element.querySelectorAll("tr")].slice(0, 200).map(row => [...row.children].map(cell => clean(cell.textContent))) });
       } else if (/^h[1-6]$/.test(tag)) {
         if (tag === "h1" && !title) title = block.text;
-        else result.push({ k: "h", l: Number(tag[1]), runs: runsOf(element) });
+        else result.push({ k: "h", l: Number(tag[1]), runs: runsOf(element, nodes) });
       } else if (tag === "pre") result.push({ k: "pre", t: element.textContent.replace(/\n+$/, "") });
-      else if (tag === "li") result.push({ k: "li", n: "•", d: 0, runs: runsOf(element) });
+      else if (tag === "li") result.push({ k: "li", n: markerOf(element), d: depthOf(element), runs: runsOf(element, nodes) });
       else if (tag === "blockquote") result.push({ k: "q", runs: runsOf(element) });
-      else result.push({ k: "p", runs: runsOf(element) });
+      else result.push({ k: "p", runs: runsOf(element, nodes) });
     }
     return { title: title || clean(document.title), byline: "", site: "", url: location.href, blocks: result };
   };
-  return output.map(({ index, kind, tag, text, features }) => ({ index, kind, tag, text, features }));
+  return output.map(({ index, kind, tag, text, features, place, links }) => features ? { index, kind, tag, text, features, place, links } : { index, kind, tag, text, place, links });
 })()

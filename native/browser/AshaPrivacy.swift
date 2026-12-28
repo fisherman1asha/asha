@@ -9,9 +9,15 @@ enum AshaPrivacyLevel: String, Codable, CaseIterable {
 struct AshaPrivacySettings: Codable, Equatable {
     var level = AshaPrivacyLevel.standard
     // Safari's own protections, off in WebKit apps unless asked for:
-    // Intelligent Tracking Prevention, fingerprinting protection that
-    // Safari 26 uses for all browsing, and link tracking filtering.
+    // fingerprinting protection that Safari 26 uses for all browsing, and
+    // link tracking filtering, which WebKit does only while Intelligent
+    // Tracking Prevention is on; without it stripTrackingParameters cleans links.
     var safariProtections = true
+    // Intelligent Tracking Prevention cuts many sign-in cookies to seven days
+    // (YouTube, Pinterest, SoundCloud) and deletes the storage of sites not
+    // visited for a while, so it signs people out. Third-party cookies are
+    // blocked without it.
+    var trackingPrevention = false
     // Addresses try HTTPS first and quietly fall back when a site has none.
     var httpsFirst = true
     var searchSuggestions = true
@@ -50,6 +56,7 @@ struct AshaPrivacySettings: Codable, Equatable {
         // frames or fonts and turning off WebGL, WebAssembly or service workers
         // breaks most sites, so those stay switches of their own.
         guard level == .strict || level == .maximum else { return result }
+        result.trackingPrevention = true
         result.httpsOnly = true
         result.resistFingerprinting = true
         result.clearDataOnQuit = true
@@ -88,7 +95,7 @@ struct AshaPrivacySettings: Codable, Equatable {
 // their defaults instead of the whole record being thrown away.
 extension AshaPrivacySettings {
     private enum Keys: String, CodingKey {
-        case level, safariProtections, httpsFirst, searchSuggestions, dnsPrefetching, blockThirdPartyCookies, stripTrackingParameters,
+        case level, safariProtections, trackingPrevention, httpsFirst, searchSuggestions, dnsPrefetching, blockThirdPartyCookies, stripTrackingParameters,
              sendGlobalPrivacyControl, fraudWarnings, keepHistory, httpsOnly, resistFingerprinting, blockWebRTC, denyCameraAndMicrophone,
              clearDataOnQuit, blockThirdPartyScripts, blockThirdPartyFrames, blockThirdPartyFonts, disableWebGL, disableWebAssembly,
              disableServiceWorkers, disableJavaScript, proxyHost, proxyPort, keepDataSites
@@ -100,7 +107,7 @@ extension AshaPrivacySettings {
         func read<T: Decodable>(_ key: Keys, _ path: WritableKeyPath<AshaPrivacySettings, T>) {
             if let value = try? c.decodeIfPresent(T.self, forKey: key) { self[keyPath: path] = value }
         }
-        read(.level, \.level); read(.safariProtections, \.safariProtections); read(.httpsFirst, \.httpsFirst)
+        read(.level, \.level); read(.safariProtections, \.safariProtections); read(.trackingPrevention, \.trackingPrevention); read(.httpsFirst, \.httpsFirst)
         read(.searchSuggestions, \.searchSuggestions); read(.dnsPrefetching, \.dnsPrefetching)
         read(.blockThirdPartyCookies, \.blockThirdPartyCookies); read(.stripTrackingParameters, \.stripTrackingParameters)
         read(.sendGlobalPrivacyControl, \.sendGlobalPrivacyControl); read(.fraudWarnings, \.fraudWarnings); read(.keepHistory, \.keepHistory)
@@ -114,12 +121,12 @@ extension AshaPrivacySettings {
 }
 
 enum AshaPrivacy {
-    // Turns on WebKit's Intelligent Tracking Prevention for a data store.
+    // Turns WebKit's Intelligent Tracking Prevention on or off for a data store; WebKit starts with it on.
     static func applyTrackingPrevention(_ settings: AshaPrivacySettings, to store: WKWebsiteDataStore) {
         let selector = NSSelectorFromString("_setResourceLoadStatisticsEnabled:")
         guard store.responds(to: selector) else { return }
         typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
-        unsafeBitCast(store.method(for: selector), to: Setter.self)(store, selector, settings.safariProtections)
+        unsafeBitCast(store.method(for: selector), to: Setter.self)(store, selector, settings.trackingPrevention)
     }
 
     static func applyProtections(_ settings: AshaPrivacySettings, to preferences: WKWebpagePreferences) {
@@ -316,7 +323,7 @@ final class AshaPrivacyStore {
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
         store.fetchDataRecords(ofTypes: types) { [settings] records in
             let doomed = records.filter { !settings.keepsData(for: $0.displayName) }
-            store.removeData(ofTypes: types, for: doomed, completionHandler: completion)
+            store.removeData(ofTypes: types, for: doomed) { AshaSessionCookies.shared.save(done: completion) }
         }
     }
 }

@@ -42,8 +42,8 @@ extension AshaReaderBlock {
 
 struct AshaReaderDocument {
     var title: String
-    let byline: String
-    let site: String
+    var byline: String
+    var site: String
     let url: URL
     var blocks: [AshaReaderBlock]
     // Size of the original article text, as Readability measured it.
@@ -86,6 +86,28 @@ struct AshaReaderDocument {
 }
 
 extension AshaReaderDocument {
+    // Shown while the check looks for an article Asha didn't find by itself.
+    init(waiting title: String, url: URL) {
+        self.title = title
+        byline = ""
+        site = ""
+        self.url = url
+        blocks = []
+        sourceLength = 0
+        sourceWords = 0
+    }
+
+    var plainText: String {
+        blocks.map { block in
+            switch block {
+            case let .code(text): return text
+            case let .table(rows): return rows.map { $0.joined(separator: " ") }.joined(separator: "\n")
+            case let .image(_, _, caption): return caption
+            default: return block.textRuns?.map(\.text).joined() ?? ""
+            }
+        }.joined(separator: "\n")
+    }
+
     // Translated text in place of the original. A run keeps the link of the run it came
     // from, and blocks without a result stay as they were.
     func applying(_ results: [Int: [AshaTranslationRun]]) -> AshaReaderDocument {
@@ -122,6 +144,16 @@ struct AshaReaderResources {
     }
 }
 
+// Everything a look at the page gave: the article Asha chose by itself, and the pieces
+// it chose from, for a language model to check.
+struct AshaReaderAnalysis {
+    let document: AshaReaderDocument?
+    let pieces: [AshaReaderPiece]
+    // How far Readability and the small model agree; low means the article may be wrong.
+    let agreement: Double
+    var isDoubtful: Bool { document != nil && agreement < 0.9 }
+}
+
 enum AshaReader {
     private static let world = WKContentWorld.world(name: "asha-reader")
     // Thresholds chosen in native/browser/reader-lab on sites the model had not seen.
@@ -152,6 +184,8 @@ enum AshaReader {
     }
 
     static func scores(for blocks: [[String: Any]], modelURL: URL?) -> [Double]? {
+        // Loose text has no features of its own and is scored by its neighbours, in keep().
+        let blocks = blocks.filter { $0["features"] is [String: NSNumber] }
         guard let model = model(at: modelURL), !blocks.isEmpty else { return nil }
         let providers = blocks.compactMap { block -> MLFeatureProvider? in
             guard let features = block["features"] as? [String: NSNumber] else { return nil }
@@ -164,43 +198,114 @@ enum AshaReader {
         }
     }
 
+    // The blocks the model is sure of, by their place in the whole list. Loose text goes
+    // with the blocks around it: it stays when both of them do.
+    static func keep(_ blocks: [[String: Any]], scores: [Double]) -> [Int] {
+        var chosen = [Bool?](repeating: nil, count: blocks.count), next = 0
+        for (index, block) in blocks.enumerated() where block["features"] is [String: NSNumber] {
+            guard next < scores.count else { return [] }
+            chosen[index] = scores[next] >= keepScore
+            next += 1
+        }
+        guard next == scores.count else { return [] }
+        return blocks.indices.filter { index in
+            if let own = chosen[index] { return own }
+            let before = chosen[..<index].last { $0 != nil } ?? nil, after = chosen[index...].first { $0 != nil } ?? nil
+            return (before ?? after ?? false) && (after ?? before ?? false)
+        }
+    }
+
+    static func extract(from view: WKWebView, resources: AshaReaderResources, completion: @escaping (AshaReaderDocument?) -> Void) {
+        analyze(view, resources: resources) { completion($0.document) }
+    }
+
     // Each step runs in its own content world, so the page's scripts cannot interfere,
     // and a page that redefines built-ins cannot break extraction.
-    static func extract(from view: WKWebView, resources: AshaReaderResources, completion: @escaping (AshaReaderDocument?) -> Void) {
+    static func analyze(_ view: WKWebView, resources: AshaReaderResources, completion: @escaping (AshaReaderAnalysis) -> Void) {
         view.callAsyncJavaScript(resources.article, arguments: [:], in: nil, in: world) { result in
             var readable: AshaReaderDocument?
             if case let .success(value) = result, let json = value as? String, !json.isEmpty { readable = AshaReaderDocument(json: json) }
             view.callAsyncJavaScript(resources.blocks, arguments: [:], in: nil, in: world) { blockResult in
-                guard case let .success(value) = blockResult, let blocks = value as? [[String: Any]] else { completion(readable); return }
+                guard case let .success(value) = blockResult, let blocks = value as? [[String: Any]] else {
+                    completion(AshaReaderAnalysis(document: readable, pieces: [], agreement: 1))
+                    return
+                }
+                let pieces = blocks.compactMap(AshaReaderPiece.init)
                 DispatchQueue.global(qos: .userInitiated).async {
                     let scored = scores(for: blocks, modelURL: resources.modelURL)
                     DispatchQueue.main.async {
-                        guard let scored else { completion(readable); return }
-                        var kept: [Int] = [], words = 0, length = 0
-                        for (index, block) in blocks.enumerated() where scored[index] >= keepScore {
-                            kept.append(index)
-                            guard block["kind"] as? String != "image", let text = block["text"] as? String else { continue }
+                        guard let scored else {
+                            completion(AshaReaderAnalysis(document: readable, pieces: pieces, agreement: 1))
+                            return
+                        }
+                        let kept = keep(blocks, scores: scored)
+                        var words = 0, length = 0, texts: [String] = []
+                        for index in kept {
+                            guard blocks[index]["features"] != nil, blocks[index]["kind"] as? String != "image", let text = blocks[index]["text"] as? String else { continue }
                             words += text.split(separator: " ").count
                             length += text.count + 1
+                            texts.append(text)
+                        }
+                        let agreement = AshaReaderCheck.agreement(texts.joined(separator: "\n"), readable?.plainText ?? "")
+                        func finish(_ document: AshaReaderDocument?) {
+                            completion(AshaReaderAnalysis(document: document, pieces: pieces, agreement: agreement))
                         }
                         switch choose(modelWords: words, modelLength: length, readabilityWords: readable?.sourceWords ?? 0, readabilityLength: readable?.sourceLength ?? 0) {
-                        case .refuse: completion(nil)
-                        case .readability: completion(readable)
-                        case .model:
-                            view.callAsyncJavaScript("return JSON.stringify(globalThis.__ashaReaderBuild(indices));", arguments: ["indices": kept], in: nil, in: world) { built in
-                                if case let .success(value) = built, let json = value as? String, let document = AshaReaderDocument(json: json) { completion(document) }
-                                else { completion(readable) }
-                            }
+                        case .refuse: finish(nil)
+                        case .readability: finish(readable)
+                        case .model: build(kept, from: view) { finish($0 ?? readable) }
                         }
                     }
                 }
             }
         }
     }
+
+    // An article made of the page's own pieces, from the elements the last look found.
+    static func build(_ indices: [Int], from view: WKWebView, completion: @escaping (AshaReaderDocument?) -> Void) {
+        view.callAsyncJavaScript("return globalThis.__ashaReaderBuild ? JSON.stringify(globalThis.__ashaReaderBuild(indices)) : null;", arguments: ["indices": indices], in: nil, in: world) { built in
+            guard case let .success(value) = built, let json = value as? String else { completion(nil); return }
+            completion(AshaReaderDocument(json: json))
+        }
+    }
 }
 
 private final class ReaderCanvas: NSView {
     override var isFlipped: Bool { true }
+}
+
+// The line under the title: what the check offers, is doing or has changed.
+private final class ReaderNoteView: NSStackView {
+    private let label = NSTextField(labelWithString: "")
+    private let button = NSButton()
+    private let action: () -> Void
+
+    init(_ note: AshaReaderPage.Note, palette: AshaPalette) {
+        action = note.action
+        super.init(frame: .zero)
+        orientation = .horizontal
+        alignment = .firstBaseline
+        spacing = 10
+        translatesAutoresizingMaskIntoConstraints = false
+        label.stringValue = note.text
+        label.font = .systemFont(ofSize: 13)
+        label.textColor = palette.secondary
+        label.lineBreakMode = .byWordWrapping
+        label.maximumNumberOfLines = 0
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        addArrangedSubview(label)
+        guard let title = note.button else { return }
+        button.isBordered = false
+        button.attributedTitle = NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: palette.accent])
+        button.target = self
+        button.action = #selector(press)
+        button.setContentHuggingPriority(.required, for: .horizontal)
+        button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        addArrangedSubview(button)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    @objc private func press() { action() }
 }
 
 // The reading page. Native text, so selection, find and themes work as everywhere else.
@@ -214,6 +319,16 @@ final class AshaReaderPage: NSView {
         configuration.timeoutIntervalForRequest = 20
         return URLSession(configuration: configuration)
     }()
+
+    struct Note {
+        let text: String
+        var button: String?
+        var action: () -> Void = {}
+    }
+
+    // Only this line changes when it is set, so the text being read stays where it is.
+    var note: Note? { didSet { showNote() } }
+    private var noteView: NSView?
 
     private var document: AshaReaderDocument
     private let original: AshaReaderDocument
@@ -289,6 +404,22 @@ final class AshaReaderPage: NSView {
         super.mouseDown(with: event)
     }
 
+    private func showNote() {
+        noteView?.removeFromSuperview()
+        noteView = nil
+        guard let note, let column = stack, !column.arrangedSubviews.isEmpty else { return }
+        let view = ReaderNoteView(note, palette: AshaThemeStore.shared.selected.palette)
+        column.insertArrangedSubview(view, at: hasSource ? 2 : 1)
+        view.widthAnchor.constraint(lessThanOrEqualTo: column.widthAnchor).isActive = true
+        column.setCustomSpacing(26, after: view)
+        noteView = view
+    }
+
+    private var sourceLine: String {
+        [document.byline, document.site.isEmpty ? document.url.host ?? "" : document.site].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+    private var hasSource: Bool { !sourceLine.isEmpty }
+
     private func render() {
         tasks.forEach { $0.cancel() }
         tasks = []
@@ -303,7 +434,7 @@ final class AshaReaderPage: NSView {
         canvas.addSubview(column)
         stack = column
         let wide = column.widthAnchor.constraint(equalToConstant: Self.columnWidth)
-        wide.priority = .defaultHigh
+        wide.priority = NSLayoutConstraint.Priority(490)
         constraintsInUse = [
             column.topAnchor.constraint(equalTo: canvas.topAnchor, constant: 44),
             column.bottomAnchor.constraint(equalTo: canvas.bottomAnchor, constant: -64),
@@ -315,7 +446,7 @@ final class AshaReaderPage: NSView {
         NSLayoutConstraint.activate(constraintsInUse)
 
         append(text(plain: document.title, size: 34, weight: .bold, color: palette.text), to: column)
-        let source = [document.byline, document.site.isEmpty ? document.url.host ?? "" : document.site].filter { !$0.isEmpty }.joined(separator: " · ")
+        let source = sourceLine
         if !source.isEmpty { append(text(plain: source, size: 13, weight: .regular, color: palette.secondary), to: column) }
         column.setCustomSpacing(26, after: column.arrangedSubviews[column.arrangedSubviews.count - 1])
 
@@ -344,6 +475,8 @@ final class AshaReaderPage: NSView {
                 addImage(url, alt: alt, caption: caption, palette: palette, to: column)
             }
         }
+        noteView = nil
+        showNote()
         pageSelection.attach(to: canvas)
     }
 
@@ -441,5 +574,58 @@ final class AshaReaderPage: NSView {
         }
         tasks.append(task)
         task.resume()
+    }
+}
+
+// Kept beside the reader so AshaDocuments builds on its own.
+extension AshaDocuments {
+    // MARK: From a page in Reader Mode
+
+    static func fromReader(_ article: AshaReaderDocument) -> URL {
+        func runs(_ runs: [AshaReaderRun]) -> String {
+            runs.map { run in
+                var html = escape(run.text)
+                if run.code { html = "<code>\(html)</code>" }
+                if run.italic { html = "<em>\(html)</em>" }
+                if run.bold { html = "<strong>\(html)</strong>" }
+                if let link = run.link, ["http", "https"].contains(link.scheme?.lowercased() ?? "") { html = "<a href=\"\(escape(link.absoluteString))\">\(html)</a>" }
+                return html
+            }.joined()
+        }
+        var parts = ["<h1>\(escape(article.title))</h1>"]
+        var source = [article.byline, article.site].filter { !$0.isEmpty }.map(escape).joined(separator: " · ")
+        source += (source.isEmpty ? "" : " · ") + "<a href=\"\(escape(article.url.absoluteString))\">\(escape(article.url.host ?? article.url.absoluteString))</a>"
+        parts.append("<p class=\"source\">\(source)</p>")
+        var openList: (tag: String, depth: Int)?
+        func closeList() { if openList != nil { parts.append("</\(openList!.tag)>"); openList = nil } }
+        for block in article.blocks {
+            if case let .listItem(marker, _, items) = block {
+                let tag = marker.first?.isNumber == true ? "ol" : "ul"
+                if openList?.tag != tag { closeList(); parts.append("<\(tag)>"); openList = (tag, 0) }
+                parts.append("<li>\(runs(items))</li>")
+                continue
+            }
+            closeList()
+            switch block {
+            case let .heading(level, items):
+                let tag = "h\(min(6, max(2, level)))"
+                parts.append("<\(tag)>\(runs(items))</\(tag)>")
+            case let .paragraph(items): parts.append("<p>\(runs(items))</p>")
+            case let .quote(items): parts.append("<blockquote>\(runs(items))</blockquote>")
+            case let .code(text): parts.append("<pre><code>\(escape(text))</code></pre>")
+            case let .table(rows):
+                let body = rows.enumerated().map { index, cells in
+                    let tag = index == 0 ? "th" : "td"
+                    return "<tr>" + cells.map { "<\(tag)>\(escape($0))</\(tag)>" }.joined() + "</tr>"
+                }.joined()
+                parts.append("<table>\(body)</table>")
+            case let .image(url, alt, caption):
+                parts.append("<figure><img src=\"\(escape(url.absoluteString))\" alt=\"\(escape(alt))\">" + (caption.isEmpty ? "" : "<figcaption>\(escape(caption))</figcaption>") + "</figure>")
+            case .listItem: break
+            }
+        }
+        closeList()
+        parts.append("<p><br></p>")
+        return create(title: article.title, body: parts.joined(separator: "\n"))
     }
 }

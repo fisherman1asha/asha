@@ -42,6 +42,12 @@ final class AshaFlags {
     static let searchSuggestions = "asha.search-suggestions"
     static let instantFullScreen = "asha.instant-full-screen"
     static let chromeIdentity = "asha.chrome-identity"
+    static let hideWindowButtons = "asha.hide-window-buttons"
+    static let addressInSidebar = "asha.address-in-sidebar"
+    static let pigeon = "asha.pigeon"
+    static let readerCheck = "asha.reader-check"
+    // Everyday choices kept in Settings › General rather than on this page.
+    static let inSettings: Set<String> = [hideWindowButtons, addressInSidebar]
 
     private(set) lazy var all: [AshaFlag] = ashaFlags + webKitFlags
     private lazy var byKey: [String: AshaFlag] = Dictionary(all.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
@@ -82,7 +88,19 @@ final class AshaFlags {
                      category: ashaText("Media"), group: .asha, defaultValue: true, feature: nil),
             AshaFlag(key: Self.chromeIdentity, name: ashaText("Introduce Asha as Chrome on Roblox"),
                      details: ashaText("Roblox shows Web Play to Chrome alone, so Asha tells it it is Chrome. Turn this off if the site keeps asking for your password."),
-                     category: ashaText("Compatibility"), group: .asha, defaultValue: true, feature: nil)
+                     category: ashaText("Compatibility"), group: .asha, defaultValue: true, feature: nil),
+            AshaFlag(key: Self.hideWindowButtons, name: ashaText("Window Buttons on Hover"),
+                     details: ashaText("Close, minimize and full screen stay hidden until the pointer is over their corner."),
+                     category: ashaText("Interface"), group: .asha, defaultValue: true, feature: nil),
+            AshaFlag(key: Self.addressInSidebar, name: ashaText("Address in the Sidebar"),
+                     details: ashaText("The address shows at the top of the sidebar as steps, one per line, and each step opens its level. Command-L brings back the address field for typing."),
+                     category: ashaText("Interface"), group: .asha, defaultValue: true, feature: nil),
+            AshaFlag(key: Self.pigeon, name: ashaText("Pigeon AI"),
+                     details: ashaText("A pigeon answers in the chat and shows up when a page doesn't open. Off brings back the plain chat."),
+                     category: ashaText("Interface"), group: .asha, defaultValue: true, feature: nil),
+            AshaFlag(key: Self.readerCheck, name: ashaText("Check Doubtful Pages in Reader Mode"),
+                     details: ashaText("When Reader Mode isn't sure it found the whole article, the chat's model checks it without asking. The page's text goes to that model, so this is off by default."),
+                     category: ashaText("Interface"), group: .asha, defaultValue: false, feature: nil)
         ]
     }
 
@@ -133,8 +151,8 @@ final class AshaFlags {
         save()
     }
 
-    var changedCount: Int { overrides.count }
-    var needsRestart: Bool { overrides != launchOverrides }
+    var changedCount: Int { overrides.keys.filter { !Self.inSettings.contains($0) }.count }
+    var needsRestart: Bool { overrides.filter { !Self.inSettings.contains($0.key) } != launchOverrides.filter { !Self.inSettings.contains($0.key) } }
 
     private func save() {
         if overrides.isEmpty { UserDefaults.standard.removeObject(forKey: defaultsKey) }
@@ -293,7 +311,8 @@ final class AshaFlagsView: NSView, NSSearchFieldDelegate {
         addSubview(statusRow)
         addSubview(scroll)
         let wide = header.widthAnchor.constraint(equalTo: widthAnchor, constant: -56)
-        wide.priority = .defaultHigh
+        // Below the window's own size, so the page never resizes the window.
+        wide.priority = NSLayoutConstraint.Priority(490)
         NSLayoutConstraint.activate([
             header.topAnchor.constraint(equalTo: topAnchor, constant: 24),
             header.centerXAnchor.constraint(equalTo: centerXAnchor),
@@ -348,6 +367,7 @@ final class AshaFlagsView: NSView, NSSearchFieldDelegate {
         let query = search.stringValue.trimmingCharacters(in: .whitespaces).lowercased()
         let selected = scope.indexOfSelectedItem
         let flags = AshaFlags.shared.all.filter { flag in
+            if AshaFlags.inSettings.contains(flag.key) { return false }
             if selected == 1, AshaFlags.shared.override(flag.key) == nil { return false }
             if selected >= 2, flag.group.rawValue != selected - 2 { return false }
             guard !query.isEmpty else { return true }

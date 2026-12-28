@@ -253,11 +253,29 @@ func ashaInternalPageTitle(_ route: String?) -> String {
     case "bookmarks": return ashaText("Bookmarks")
     case "passwords": return ashaText("Passwords")
     case "flags": return ashaText("Flags")
+    case "chat": return ashaText("Chat")
     default: return ashaText("New Tab")
     }
 }
 
 enum AshaTabDragPhase { case began, moved, ended }
+
+// How large tabs are in the sidebar: two lines, one line, or icons in rows,
+// as many to a row as the sidebar's width allows.
+enum AshaTabSize: String, CaseIterable {
+    case large, compact, icons
+    static let changed = Notification.Name("AshaTabSizeChanged")
+    static var current: AshaTabSize {
+        get { AshaTabSize(rawValue: UserDefaults.standard.string(forKey: "asha-tab-size") ?? "") ?? .large }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "asha-tab-size"); NotificationCenter.default.post(name: changed, object: nil) }
+    }
+    static func step(_ by: Int) {
+        let all = allCases
+        let index = all.firstIndex(of: current)! + by
+        if all.indices.contains(index) { current = all[index] }
+    }
+    static let tile: CGFloat = 40
+}
 
 private final class VerticalTabRow: NSView {
     private let selectionButton: ClosureButton
@@ -295,7 +313,7 @@ private final class VerticalTabRow: NSView {
         }
     }
 
-    init(tab: BrowserTab, selected: Bool, nested: Bool, select: @escaping () -> Void, close: @escaping () -> Void, menu: @escaping (NSView) -> Void) {
+    init(tab: BrowserTab, selected: Bool, nested: Bool, size: AshaTabSize = .large, select: @escaping () -> Void, close: @escaping () -> Void, menu: @escaping (NSView) -> Void) {
         showMenu = menu
         self.select = select
         selectionButton = ClosureButton(title: "", handler: select)
@@ -349,8 +367,28 @@ private final class VerticalTabRow: NSView {
         closeButton.translatesAutoresizingMaskIntoConstraints = false
         addSubview(closeButton)
 
+        toolTip = tab.title
+        if size == .icons {
+            // A tile: the icon alone; the title shows on hover and to VoiceOver.
+            [title, detail, closeButton].forEach { $0.isHidden = true }
+            NSLayoutConstraint.activate([
+                heightAnchor.constraint(equalToConstant: AshaTabSize.tile),
+                widthAnchor.constraint(equalToConstant: AshaTabSize.tile),
+                selectionButton.topAnchor.constraint(equalTo: topAnchor),
+                selectionButton.leadingAnchor.constraint(equalTo: leadingAnchor),
+                selectionButton.trailingAnchor.constraint(equalTo: trailingAnchor),
+                selectionButton.bottomAnchor.constraint(equalTo: bottomAnchor),
+                icon.centerXAnchor.constraint(equalTo: centerXAnchor),
+                icon.centerYAnchor.constraint(equalTo: centerYAnchor),
+                icon.widthAnchor.constraint(equalToConstant: 20),
+                icon.heightAnchor.constraint(equalToConstant: 20)
+            ])
+            layer?.cornerRadius = 10
+            return
+        }
+        detail.isHidden = size == .compact
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 52),
+            heightAnchor.constraint(equalToConstant: size == .compact ? 32 : 52),
             selectionButton.topAnchor.constraint(equalTo: topAnchor),
             selectionButton.leadingAnchor.constraint(equalTo: leadingAnchor),
             selectionButton.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -361,7 +399,7 @@ private final class VerticalTabRow: NSView {
             icon.heightAnchor.constraint(equalToConstant: 18),
             title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 9),
             title.trailingAnchor.constraint(lessThanOrEqualTo: closeButton.leadingAnchor, constant: -5),
-            title.topAnchor.constraint(equalTo: topAnchor, constant: 9),
+            size == .compact ? title.centerYAnchor.constraint(equalTo: centerYAnchor) : title.topAnchor.constraint(equalTo: topAnchor, constant: 9),
             detail.leadingAnchor.constraint(equalTo: title.leadingAnchor),
             detail.trailingAnchor.constraint(lessThanOrEqualTo: closeButton.leadingAnchor, constant: -5),
             detail.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 1),
@@ -390,6 +428,11 @@ private final class NativeAshaPage: NSView {
     private var historyView: AshaHistoryView?
     private var bookmarksView: AshaBookmarksView?
     private var passwordsView: AshaPasswordsView?
+    private var letters: AshaLettersView?
+    var onFocusAddress: (() -> Void)?
+
+    // The pigeon on the start page rebuilds himself from what is being typed.
+    func typed(_ text: String) { letters?.call("type", text) }
 
     init(url: URL, navigate: @escaping (URL) -> Void, openInNewTab: @escaping (URL) -> Void) {
         super.init(frame: .zero)
@@ -398,6 +441,8 @@ private final class NativeAshaPage: NSView {
         translatesAutoresizingMaskIntoConstraints = false
 
         let route = url.host?.lowercased() ?? "home"
+        // The big chat lies over this empty page while its tab is in front.
+        if route == "chat" { return }
         if route == "history" || route == "bookmarks" || route == "passwords" || route == "flags" {
             let view: NSView
             if route == "flags" {
@@ -419,6 +464,16 @@ private final class NativeAshaPage: NSView {
             NSLayoutConstraint.activate([
                 view.topAnchor.constraint(equalTo: topAnchor), view.bottomAnchor.constraint(equalTo: bottomAnchor),
                 view.leadingAnchor.constraint(equalTo: leadingAnchor), view.trailingAnchor.constraint(equalTo: trailingAnchor)
+            ])
+            return
+        }
+        if route == "home" || route.isEmpty, AshaPigeon.isOn, let page = AshaLettersView.homePage() {
+            letters = page
+            page.onMessage = { [weak self] type, _ in if type == "focus" { self?.onFocusAddress?() } }
+            addSubview(page)
+            NSLayoutConstraint.activate([
+                page.topAnchor.constraint(equalTo: topAnchor), page.bottomAnchor.constraint(equalTo: bottomAnchor),
+                page.leadingAnchor.constraint(equalTo: leadingAnchor), page.trailingAnchor.constraint(equalTo: trailingAnchor)
             ])
             return
         }
@@ -586,6 +641,10 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     private let addressField = MirroredTextField()
     private let addressCapsule = AshaGlassView()
     private let addressSlot = NSView()
+    // The address line in the bar: the capsule follows it there, and the
+    // window buttons and controls keep to it when the capsule is in the sidebar.
+    private let addressGuide = NSLayoutGuide()
+    private let addressTools = NSStackView()
     private let sidebarButton = NSButton()
     private let backButton = MirroredButton()
     private let forwardButton = MirroredButton()
@@ -624,6 +683,8 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         ])
     }
     private let bookmarksSection = AshaBookmarksSection()
+    private let addressSteps = AshaAddressSteps()
+    private var addressInSidebar: Bool { AshaFlags.shared.isEnabled(AshaFlags.addressInSidebar) && !webChromeVisible }
     private var settingsWindow: AshaSettingsWindow?
     private var chrome: AshaChromeController?
     private var webChromeVisible = false
@@ -644,6 +705,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     private let musicHandler = AshaMusicHandler()
     private let musicColumn = AshaGlassView()
     private let musicPanel = AshaMusicPanel()
+    private var lyricsView: AshaLyricsView?
     private var musicWidthConstraint: NSLayoutConstraint?
     private var musicVisible = false
     // The tab whose player was closed: it stays closed for that tab, whatever
@@ -712,7 +774,17 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     private var activeTabID: UUID?
     private var faviconTask: URLSessionDataTask?
     private var nativePage: NativeAshaPage?
-    private var readerPage: AshaReaderPage?
+    private var readerPage: AshaReaderPage? {
+        didSet {
+            guard readerPage == nil else { return }
+            readerJudge?.stop()
+            readerJudge = nil
+            readerAnalysis = nil
+        }
+    }
+    private var readerAnalysis: AshaReaderAnalysis?
+    private var readerJudge: AshaReaderJudge?
+    private var failurePage: AshaPageFailureView?
     private var readerSourceURL: URL?
     private var webView: WKWebView?
     private let chatButton = MirroredButton()
@@ -723,6 +795,16 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         get { UserDefaults.standard.bool(forKey: "asha-chat-split") }
         set { UserDefaults.standard.set(newValue, forKey: "asha-chat-split") }
     }
+    private var chatShownLarge = false
+    // The full-window chat lies on its own glass, the window's own, under the
+    // toolbar so the window's buttons stay where they are.
+    private lazy var chatBackdrop: AshaGlassView = {
+        let glass = AshaGlassView()
+        glass.material = .underWindowBackground
+        glass.blendingMode = .behindWindow
+        glass.translatesAutoresizingMaskIntoConstraints = false
+        return glass
+    }()
     private static var chatShare: CGFloat {
         get { let value = UserDefaults.standard.double(forKey: "asha-chat-share"); return value == 0 ? 0.5 : CGFloat(value) }
         set { UserDefaults.standard.set(Double(newValue), forKey: "asha-chat-share") }
@@ -740,7 +822,12 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     // Private windows keep WebKit: their data never touches the disk.
     private var usesBlink: Bool { !isPrivate && AshaEngine.current == .blink }
     private var observations: [NSKeyValueObservation] = []
-    private var currentURL = homeURL
+    private var currentURL = homeURL {
+        // The big chat is a tab of its own: it shows while that tab is in front.
+        didSet { if layoutReady, (oldValue == Self.chatURL) != (currentURL == Self.chatURL) { applyChat() } }
+    }
+    private static let chatURL = URL(string: "browser://chat")!
+    private var chatTabShown: Bool { currentURL == Self.chatURL && !isPrivate }
     var pageURL: URL? { currentURL }
     private var compiling = false
     private var readerResources: AshaReaderResources?
@@ -870,7 +957,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         addressToolsStack.orientation = .horizontal
         addressToolsStack.spacing = 0
         for button in [translateButton, shieldButton, starButton, readerButton] { addressToolsStack.addArrangedSubview(button) }
-        let addressTools = NSStackView(views: [addressToolsStack, addressToolsToggle])
+        addressTools.setViews([addressToolsStack, addressToolsToggle], in: .leading)
         addressTools.orientation = .horizontal
         addressTools.spacing = 0
         addressTools.setContentHuggingPriority(.required, for: .horizontal)
@@ -880,7 +967,6 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         NotificationCenter.default.addObserver(self, selector: #selector(addressToolsChanged), name: Self.addressToolsChanged, object: nil)
         addressSlot.translatesAutoresizingMaskIntoConstraints = false
         addressSlot.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        addressSlot.addSubview(addressCapsule)
 
         let tabsTitle = NSTextField(labelWithString: ashaText("Tabs"))
         tabsTitle.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
@@ -897,11 +983,13 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         tabsDocument.translatesAutoresizingMaskIntoConstraints = false
         tabsScroll.documentView = tabsDocument
         tabsDocument.addSubview(tabStack)
+        sidebar.addSubview(addressSteps)
         sidebar.addSubview(bookmarksSection)
         sidebar.addSubview(tabsTitle)
         sidebar.addSubview(newTabButton)
         sidebar.addSubview(tabsScroll)
-        configureButton(chatButton, symbol: "bubble.left", action: #selector(toggleChat), help: ashaText("Chat"))
+        configureButton(chatButton, symbol: "bubble.left", action: #selector(toggleChat), help: AshaPigeon.title)
+        if AshaPigeon.isOn { chatButton.image = AshaPigeon.icon }
         chatButton.isHidden = isPrivate
         sidebar.addSubview(chatButton)
 
@@ -943,6 +1031,8 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         NotificationCenter.default.addObserver(self, selector: #selector(appActivityChanged), name: NSApplication.didResignActiveNotification, object: nil)
         rootMaterial.addSubview(toolbar)
         toolbar.addSubview(controls)
+        toolbar.addSubview(addressCapsule)
+        toolbar.addLayoutGuide(addressGuide)
         toolbar.addSubview(progress)
         rootMaterial.addSubview(contentContainer)
         rootMaterial.addSubview(sidebar)
@@ -950,11 +1040,11 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
 
         let sidebarWidth = sidebar.widthAnchor.constraint(equalToConstant: Self.sidebarWidth)
         let contentLeading = contentContainer.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor)
-        let addressTop = addressCapsule.topAnchor.constraint(
+        let addressTop = addressGuide.topAnchor.constraint(
             equalTo: toolbar.topAnchor,
             constant: transparentTitlebarOffset + chromeInset
         )
-        let addressBottom = addressCapsule.bottomAnchor.constraint(equalTo: toolbar.bottomAnchor, constant: -chromeInset)
+        let addressBottom = addressGuide.bottomAnchor.constraint(equalTo: toolbar.bottomAnchor, constant: -chromeInset)
         let controlsTrailing = controls.trailingAnchor.constraint(
             equalTo: toolbar.trailingAnchor,
             constant: -(chromeInset + windowRightStrokeCompensation)
@@ -973,6 +1063,11 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         findBar.nativeRoot = { [weak self] in self?.contentContainer }
         findBar.onClose = { [weak self] in self?.window?.makeFirstResponder(self?.readerPage ?? self?.webView ?? self?.nativePage) }
         sidebarWidthConstraint = sidebarWidth
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.toolbar.superview != nil, self.sidebar.superview != nil, self.contentContainer.superview != nil else { return }
+            self.layoutReady = true
+            self.refreshAddressSteps()
+        }
         // The sidebar's right edge can be dragged; a double-click puts it back.
         let edge = AshaSidebarEdge()
         rootMaterial.addSubview(edge)
@@ -987,8 +1082,15 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
             Self.sidebarWidth = x.isNaN ? Self.defaultSidebarWidth : x - self.sidebar.frame.minX
             self.sidebarWidthConstraint?.constant = Self.sidebarWidth
             self.scheduleChromeSync()
+            if AshaTabSize.current == .icons { self.rootMaterial.layoutSubtreeIfNeeded(); self.drawTabs() }
         }
         sidebarEdge = edge
+        NotificationCenter.default.addObserver(forName: AshaTabSize.changed, object: nil, queue: .main) { [weak self] _ in
+            self?.lastTabsSnapshot = ""
+            self?.renderTabs()
+            self?.scheduleChromeSync()
+        }
+        NSLayoutConstraint.activate(capsuleInBar + toolsInCapsule + [stepsTrailingFull])
         addressTopConstraint = addressTop
         addressBottomConstraint = addressBottom
         controlsTrailingConstraint = controlsTrailing
@@ -1002,30 +1104,27 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
             findBar.topAnchor.constraint(equalTo: contentContainer.topAnchor, constant: 10),
             findBar.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor, constant: -12),
             toolbar.leadingAnchor.constraint(equalTo: rootMaterial.leadingAnchor),
-            toolbar.trailingAnchor.constraint(equalTo: rootMaterial.trailingAnchor),
+            toolbarFullWidth,
             toolbar.heightAnchor.constraint(equalToConstant: 64),
             controls.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor, constant: 78),
             controlsTrailing,
-            controls.centerYAnchor.constraint(equalTo: addressCapsule.centerYAnchor),
+            controls.centerYAnchor.constraint(equalTo: addressGuide.centerYAnchor),
+            addressGuide.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor),
+            addressGuide.trailingAnchor.constraint(equalTo: toolbar.trailingAnchor),
             addressSlot.heightAnchor.constraint(equalToConstant: 24),
             addressSlot.widthAnchor.constraint(greaterThanOrEqualToConstant: 260),
-            addressCapsule.leadingAnchor.constraint(equalTo: addressSlot.leadingAnchor),
-            addressCapsule.trailingAnchor.constraint(equalTo: addressSlot.trailingAnchor),
             addressTop,
             addressBottom,
             addressField.leadingAnchor.constraint(equalTo: addressCapsule.leadingAnchor, constant: 13),
             addressField.centerYAnchor.constraint(equalTo: addressCapsule.centerYAnchor),
-            addressField.trailingAnchor.constraint(equalTo: addressTools.leadingAnchor, constant: -4),
-            addressTools.trailingAnchor.constraint(equalTo: addressCapsule.trailingAnchor, constant: -5),
-            addressTools.centerYAnchor.constraint(equalTo: addressCapsule.centerYAnchor),
             progress.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor),
             progress.trailingAnchor.constraint(equalTo: toolbar.trailingAnchor),
             progress.bottomAnchor.constraint(equalTo: toolbar.bottomAnchor),
             progress.heightAnchor.constraint(equalToConstant: 2),
-            contentContainer.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
+            contentBelowBar,
             contentLeading,
             contentContainer.trailingAnchor.constraint(equalTo: musicColumn.leadingAnchor),
-            musicColumn.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
+            musicBelowBar,
             musicColumn.trailingAnchor.constraint(equalTo: rootMaterial.trailingAnchor),
             musicColumn.bottomAnchor.constraint(equalTo: rootMaterial.bottomAnchor),
             musicPanel.topAnchor.constraint(equalTo: musicColumn.topAnchor),
@@ -1037,7 +1136,9 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
             sidebar.leadingAnchor.constraint(equalTo: rootMaterial.leadingAnchor),
             sidebar.bottomAnchor.constraint(equalTo: rootMaterial.bottomAnchor),
             sidebarWidth,
-            bookmarksSection.topAnchor.constraint(equalTo: sidebar.topAnchor),
+            addressSteps.topAnchor.constraint(equalTo: sidebar.topAnchor, constant: 4),
+            addressSteps.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 18),
+            bookmarksSection.topAnchor.constraint(equalTo: addressSteps.bottomAnchor),
             bookmarksSection.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor),
             bookmarksSection.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor),
             tabsTitle.topAnchor.constraint(equalTo: bookmarksSection.bottomAnchor, constant: 17),
@@ -1077,8 +1178,11 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         toolbar.addSubview(trafficLightHover)
         trafficLightHover.onHover = { [weak self] hovering in
             guard let self else { return }
+            self.trafficLightsHovered = hovering
             for button in [self.closeTrafficLight, self.minimizeTrafficLight, self.zoomTrafficLight] { button.setGlyphVisible(hovering) }
+            self.updateTrafficLightVisibility()
         }
+        NotificationCenter.default.addObserver(self, selector: #selector(updateTrafficLightVisibility), name: AshaFlags.changed, object: nil)
         // Same size and spacing as this system's own window buttons.
         NSLayoutConstraint.activate([
             trafficLightHover.leadingAnchor.constraint(equalTo: closeTrafficLight.leadingAnchor, constant: -2),
@@ -1086,20 +1190,115 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
             trafficLightHover.topAnchor.constraint(equalTo: closeTrafficLight.topAnchor, constant: -2),
             trafficLightHover.bottomAnchor.constraint(equalTo: closeTrafficLight.bottomAnchor, constant: 2),
             closeTrafficLight.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor, constant: 9),
-            closeTrafficLight.centerYAnchor.constraint(equalTo: addressCapsule.centerYAnchor),
+            closeTrafficLight.centerYAnchor.constraint(equalTo: addressGuide.centerYAnchor),
             closeTrafficLight.widthAnchor.constraint(equalToConstant: 14),
             closeTrafficLight.heightAnchor.constraint(equalToConstant: 14),
             minimizeTrafficLight.leadingAnchor.constraint(equalTo: closeTrafficLight.trailingAnchor, constant: 9),
-            minimizeTrafficLight.centerYAnchor.constraint(equalTo: addressCapsule.centerYAnchor),
+            minimizeTrafficLight.centerYAnchor.constraint(equalTo: addressGuide.centerYAnchor),
             minimizeTrafficLight.widthAnchor.constraint(equalToConstant: 14),
             minimizeTrafficLight.heightAnchor.constraint(equalToConstant: 14),
             zoomTrafficLight.leadingAnchor.constraint(equalTo: minimizeTrafficLight.trailingAnchor, constant: 9),
-            zoomTrafficLight.centerYAnchor.constraint(equalTo: addressCapsule.centerYAnchor),
+            zoomTrafficLight.centerYAnchor.constraint(equalTo: addressGuide.centerYAnchor),
             zoomTrafficLight.widthAnchor.constraint(equalToConstant: 14),
             zoomTrafficLight.heightAnchor.constraint(equalToConstant: 14)
         ])
         trafficLightsConfigured = true
         setTrafficLightsActive(window.isKeyWindow)
+        updateTrafficLightVisibility()
+    }
+
+    // With the flag on, the address is steps at the top of the sidebar and the
+    // field shows only while typing in it.
+    private var shownSteps = ""
+    private lazy var addressStepsCollapse = addressSteps.heightAnchor.constraint(equalToConstant: 0)
+    // With the address in the sidebar, the bar keeps to the sidebar's width and
+    // the page rises to the top of the window.
+    private lazy var toolbarFullWidth = toolbar.trailingAnchor.constraint(equalTo: rootMaterial.trailingAnchor)
+    private lazy var toolbarSidebarWidth = toolbar.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor)
+    private lazy var contentBelowBar = contentContainer.topAnchor.constraint(equalTo: toolbar.bottomAnchor)
+    // rootMaterial reaches above the window by the titlebar offset; the page
+    // starts at the window's own top edge.
+    private lazy var contentAtTop = contentContainer.topAnchor.constraint(equalTo: rootMaterial.topAnchor, constant: transparentTitlebarOffset)
+    private lazy var musicBelowBar = musicColumn.topAnchor.constraint(equalTo: toolbar.bottomAnchor)
+    private lazy var musicAtTop = musicColumn.topAnchor.constraint(equalTo: rootMaterial.topAnchor, constant: transparentTitlebarOffset)
+    private var barBesideSidebar = false
+    private lazy var capsuleInBar = [
+        addressCapsule.leadingAnchor.constraint(equalTo: addressSlot.leadingAnchor),
+        addressCapsule.trailingAnchor.constraint(equalTo: addressSlot.trailingAnchor),
+        addressCapsule.topAnchor.constraint(equalTo: addressGuide.topAnchor),
+        addressCapsule.bottomAnchor.constraint(equalTo: addressGuide.bottomAnchor)
+    ]
+    private lazy var capsuleInSidebar = [
+        addressCapsule.topAnchor.constraint(equalTo: sidebar.topAnchor, constant: 2),
+        addressCapsule.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 10),
+        addressCapsule.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -10),
+        addressCapsule.heightAnchor.constraint(equalToConstant: 30)
+    ]
+    private lazy var toolsInCapsule = [
+        addressField.trailingAnchor.constraint(equalTo: addressTools.leadingAnchor, constant: -4),
+        addressTools.trailingAnchor.constraint(equalTo: addressCapsule.trailingAnchor, constant: -5),
+        addressTools.centerYAnchor.constraint(equalTo: addressCapsule.centerYAnchor)
+    ]
+    private lazy var toolsInSidebar = [
+        addressField.trailingAnchor.constraint(equalTo: addressCapsule.trailingAnchor, constant: -10),
+        addressTools.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -8),
+        addressTools.centerYAnchor.constraint(equalTo: addressSteps.topAnchor, constant: 9.5),
+        addressSteps.trailingAnchor.constraint(equalTo: addressTools.leadingAnchor, constant: -4)
+    ]
+    private lazy var stepsTrailingFull = addressSteps.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -12)
+    // Room for the field over the steps while typing.
+    private lazy var stepsTypingHeight = addressSteps.heightAnchor.constraint(greaterThanOrEqualToConstant: 32)
+    private var addressPlacedInSidebar = false
+    private func placeAddress(inSidebar side: Bool) {
+        guard side != addressPlacedInSidebar else { return }
+        addressPlacedInSidebar = side
+        NSLayoutConstraint.deactivate(side ? capsuleInBar + toolsInCapsule + [stepsTrailingFull] : capsuleInSidebar + toolsInSidebar)
+        if side {
+            sidebar.addSubview(addressCapsule)
+            sidebar.addSubview(addressTools)
+        } else {
+            toolbar.addSubview(addressCapsule)
+            addressCapsule.addSubview(addressTools)
+        }
+        NSLayoutConstraint.activate(side ? capsuleInSidebar + toolsInSidebar : capsuleInBar + toolsInCapsule + [stepsTrailingFull])
+    }
+    private var layoutReady = false
+    private func refreshAddressSteps() {
+        // Nothing moves until the window's views are in place and tied together.
+        guard layoutReady else { return }
+        let on = addressInSidebar
+        let typing = addressField.currentEditor() != nil && window?.firstResponder === addressField.currentEditor()
+        // With the sidebar, the address lives there: the field opens over the
+        // steps while typing, and the page buttons sit beside the first step.
+        let beside = on && sidebarVisible && toolbarVisible
+        placeAddress(inSidebar: beside)
+        addressCapsule.isHidden = on && !typing
+        addressTools.isHidden = beside && typing
+        addressSteps.alphaValue = beside && typing ? 0 : 1
+        stepsTypingHeight.isActive = beside && typing
+        addressSlot.isHidden = beside
+        if beside != barBesideSidebar {
+            barBesideSidebar = beside
+            NSLayoutConstraint.deactivate(beside ? [toolbarFullWidth, contentBelowBar, musicBelowBar] : [toolbarSidebarWidth, contentAtTop, musicAtTop])
+            NSLayoutConstraint.activate(beside ? [toolbarSidebarWidth, contentAtTop, musicAtTop] : [toolbarFullWidth, contentBelowBar, musicBelowBar])
+            rootMaterial.layoutSubtreeIfNeeded()
+        }
+        addressSteps.isHidden = !on
+        addressStepsCollapse.isActive = !on
+        if addressSteps.onOpen == nil { addressSteps.onOpen = { [weak self] in self?.navigate(to: $0) } }
+        if addressSteps.onEdit == nil { addressSteps.onEdit = { [weak self] in self?.focusAddress() } }
+        let key = "\(on)|\(currentURL.absoluteString)|\(AshaThemeStore.shared.selected.rawValue)"
+        guard on, key != shownSteps else { return }
+        shownSteps = key
+        addressSteps.show(currentURL, fallback: displayAddress(for: currentURL).isEmpty ? (activeTab?.title ?? "") : displayAddress(for: currentURL))
+    }
+
+    // With the flag on, the window buttons show only under the pointer.
+    private var trafficLightsHovered = false
+    @objc private func updateTrafficLightVisibility() {
+        refreshAddressSteps()
+        let shown = trafficLightsHovered || !AshaFlags.shared.isEnabled(AshaFlags.hideWindowButtons)
+        for button in [closeTrafficLight, minimizeTrafficLight, zoomTrafficLight] { button.alphaValue = shown ? 1 : 0 }
     }
 
     private func setTrafficLightsActive(_ active: Bool) {
@@ -1151,7 +1350,9 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
 
     private func drawTabs() {
         let store = AshaThemeStore.shared
-        let snapshot = "\(store.selected.rawValue):\(store.neonRGB)|\(tabFolders)|" + tabs.map { tab in
+        let size = AshaTabSize.current
+        let perRow = max(1, Int((tabStack.bounds.width + 4) / (AshaTabSize.tile + 4)))
+        let snapshot = "\(size.rawValue):\(size == .icons ? perRow : 0)|\(store.selected.rawValue):\(store.neonRGB)|\(tabFolders)|" + tabs.map { tab in
             "\(tab.id):\(tab.title):\(tab.url.absoluteString):\(tab.folder?.uuidString ?? ""):\(tab.id == activeTabID):\(tab.icon.map { ObjectIdentifier($0).hashValue } ?? 0)"
         }.joined(separator: "|")
         guard !webChromeVisible, snapshot != lastTabsSnapshot else { return }
@@ -1161,6 +1362,19 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
             view.removeFromSuperview()
         }
         tabRowEntries.removeAll()
+        // Icons go in rows of tiles; a folder still takes a line of its own.
+        var tileRow: NSStackView?
+        func addTile(_ tile: NSView) {
+            if tileRow == nil || tileRow!.arrangedSubviews.count >= perRow {
+                let row = NSStackView()
+                row.orientation = .horizontal
+                row.spacing = 4
+                row.alignment = .centerY
+                tabStack.addArrangedSubview(row)
+                tileRow = row
+            }
+            tileRow?.addArrangedSubview(tile)
+        }
         for entry in tabLayout {
             let row: NSView
             switch entry {
@@ -1173,17 +1387,21 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
                 row = VerticalTabRow(
                     tab: tab,
                     selected: tab.id == activeTabID,
-                    nested: nested,
+                    nested: nested && size != .icons,
+                    size: size,
                     select: { [weak self] in self?.selectTab(tab.id) },
                     close: { [weak self] in self?.closeTab(tab.id) },
                     menu: { [weak self] in self?.showTabMenu(tab.id, in: $0) }
                 )
-                (row as? VerticalTabRow)?.onDrag = { [weak self, weak row] phase, event in
+                // Tiles aren't dragged: the order is the list's, read in rows.
+                if size != .icons { (row as? VerticalTabRow)?.onDrag = { [weak self, weak row] phase, event in
                     guard let self, let row else { return }
                     self.dragTab(tab.id, row: row, phase: phase, event: event)
-                }
+                } }
             }
             tabRowEntries.append((row, entry))
+            if size == .icons, case .tab = entry { addTile(row); continue }
+            tileRow = nil
             tabStack.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: tabStack.widthAnchor).isActive = true
         }
@@ -1420,6 +1638,22 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         alert.beginSheetModal(for: window ?? NSWindow()) { _ in }
     }
 
+    // Option-Command-J: the chat in a tab of its own, larger; from that tab,
+    // back into the sidebar. Other tabs stay as they are around it.
+    func toggleLargeChat() {
+        guard !isPrivate else { return }
+        if chatTabShown, let id = activeTabID {
+            closeTab(id)
+            showChat(true)
+            return
+        }
+        makeChatPanel()
+        chatWanted = false
+        showSystemPage(Self.chatURL)
+        applyChat()
+        chatPanel?.focusInput()
+    }
+
     // Command-J: into the chat's message field, and back to the page from it.
     func focusChat() {
         guard !isPrivate else { return }
@@ -1429,34 +1663,43 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
             return
         }
         if !sidebarVisible { setSidebarVisible(true, animated: true) }
-        if chatWanted { chatPanel?.focusInput() } else { showChat(true) }
+        if chatWanted || chatTabShown { chatPanel?.focusInput() } else { showChat(true) }
+    }
+
+    private func makeChatPanel() {
+        guard chatPanel == nil else { return }
+        let panel = AshaChatPanel(frame: .zero)
+        panel.onClose = { [weak self] in
+            guard let self else { return }
+            if self.chatTabShown, let id = self.activeTabID { self.closeTab(id) } else { self.showChat(false) }
+        }
+        panel.onSplit = { [weak self] in
+            Self.chatSplit.toggle()
+            self?.applyChat()
+        }
+        panel.onExpand = { [weak self] in self?.toggleLargeChat() }
+        panel.onDivider = { [weak self] y in
+            guard let self else { return }
+            if y.isNaN { Self.chatShare = 0.5 } else {
+                let frame = self.sidebar.convert(self.sidebar.bounds, to: nil)
+                guard frame.height > 0 else { return }
+                Self.chatShare = min(max((y - frame.minY) / frame.height, 0.22), 0.85)
+            }
+            self.applyChat()
+        }
+        panel.currentTab = { [weak self] in
+            // A private window's tab is never described to the model.
+            guard let self, !self.isPrivate, let tab = self.activeTab else { return nil }
+            return "\(tab.id.uuidString.lowercased().prefix(8)) “\(tab.title)” — \(tab.url.absoluteString)"
+        }
+        chatPanel = panel
+        panel.zoom(1)
+        panel.findBackends()
     }
 
     private func showChat(_ show: Bool) {
-        if show, chatPanel == nil {
-            let panel = AshaChatPanel(frame: .zero)
-            panel.onClose = { [weak self] in self?.showChat(false) }
-            panel.onSplit = { [weak self] in
-                Self.chatSplit.toggle()
-                self?.applyChat()
-            }
-            panel.onDivider = { [weak self] y in
-                guard let self else { return }
-                if y.isNaN { Self.chatShare = 0.5 } else {
-                    let frame = self.sidebar.convert(self.sidebar.bounds, to: nil)
-                    guard frame.height > 0 else { return }
-                    Self.chatShare = min(max((y - frame.minY) / frame.height, 0.22), 0.85)
-                }
-                self.applyChat()
-            }
-            panel.currentTab = { [weak self] in
-                // A private window's tab is never described to the model.
-                guard let self, !self.isPrivate, let tab = self.activeTab else { return nil }
-                return "\(tab.id.uuidString.lowercased().prefix(8)) “\(tab.title)” — \(tab.url.absoluteString)"
-            }
-            chatPanel = panel
-        }
-        if show, !chatWanted { chatPanel?.findBackends() }
+        if show, chatPanel == nil { makeChatPanel() }
+        else if show, !chatWanted { chatPanel?.findBackends() }
         chatWanted = show
         applyChat()
         if show { chatPanel?.focusInput() }
@@ -1465,34 +1708,59 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     // The chat lives in the sidebar; with the HTML interface it lies over the
     // page that draws the sidebar, so any chrome.css keeps it.
     private func applyChat() {
+        let large = chatTabShown
+        if large { makeChatPanel() }
+        // In the sidebar when wanted there and its own tab isn't in front.
+        let side = chatWanted && !large
         if let panel = chatPanel {
-            let parent: NSView = webChromeVisible ? rootMaterial : sidebar
-            if panel.superview !== parent || (webChromeVisible && rootMaterial.subviews.last(where: { $0 === panel || $0 === chrome?.webView }) !== panel) {
+            let parent: NSView = webChromeVisible || large ? rootMaterial : sidebar
+            if panel.superview !== parent || large != chatShownLarge
+                || (webChromeVisible && rootMaterial.subviews.last(where: { $0 === panel || $0 === chrome?.webView }) !== panel) {
                 panel.removeFromSuperview()
-                if webChromeVisible, let web = chrome?.webView { rootMaterial.addSubview(panel, positioned: .above, relativeTo: web) }
+                chatBackdrop.removeFromSuperview()
+                // Large, it takes the page's place; the tabs stay beside it.
+                if large {
+                    rootMaterial.addSubview(chatBackdrop)
+                    rootMaterial.addSubview(panel)
+                    applyBrowserTheme()
+                    NSLayoutConstraint.activate([
+                        chatBackdrop.topAnchor.constraint(equalTo: contentContainer.topAnchor),
+                        chatBackdrop.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
+                        chatBackdrop.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
+                        chatBackdrop.bottomAnchor.constraint(equalTo: rootMaterial.bottomAnchor)
+                    ])
+                }
+                else if webChromeVisible, let web = chrome?.webView { rootMaterial.addSubview(panel, positioned: .above, relativeTo: web) }
                 else { parent.addSubview(panel) }
                 tabsAboveChat?.isActive = false
-                chatTop = panel.topAnchor.constraint(equalTo: sidebar.topAnchor)
+                let area: NSView = large ? contentContainer : sidebar
+                chatTop = large ? panel.topAnchor.constraint(equalTo: contentContainer.topAnchor) : panel.topAnchor.constraint(equalTo: area.topAnchor)
                 tabsAboveChat = tabsScroll.bottomAnchor.constraint(equalTo: panel.topAnchor, constant: -2)
                 NSLayoutConstraint.activate([
                     chatTop!,
-                    panel.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor),
-                    panel.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor),
-                    panel.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor, constant: -8)
+                    panel.leadingAnchor.constraint(equalTo: area.leadingAnchor),
+                    panel.trailingAnchor.constraint(equalTo: area.trailingAnchor),
+                    panel.bottomAnchor.constraint(equalTo: large ? rootMaterial.bottomAnchor : area.bottomAnchor, constant: -8)
                 ])
+                chatShownLarge = large
             }
-            panel.isHidden = !chatWanted || (webChromeVisible && !sidebarVisible)
-            panel.setSplit(Self.chatSplit)
+            panel.isHidden = !(side || large) || (webChromeVisible && !sidebarVisible && !large)
+            // The big chat has no divider over its header.
+            panel.setLarge(large)
+            panel.setSplit(Self.chatSplit && !large)
         }
-        let split = chatWanted && Self.chatSplit
+        // A page raised beside the toolbar would show above the big chat.
+        contentContainer.isHidden = large
+        if large { findBar.isHidden = true }
+        let split = side && Self.chatSplit
         let height = sidebar.bounds.height
         chatTop?.constant = split ? (height * (1 - Self.chatShare)).rounded() : 0
         tabsToBottom.isActive = !split
         tabsAboveChat?.isActive = split
         if !webChromeVisible {
-            for view in [bookmarksSection, tabsTitleLabel, newTabButton, tabsScroll] as [NSView?] { view?.isHidden = chatWanted && !split }
+            for view in [bookmarksSection, tabsTitleLabel, newTabButton, tabsScroll] as [NSView?] { view?.isHidden = side && !split }
         }
-        chatButton.isHidden = isPrivate || (chatWanted && !split) || webChromeVisible
+        chatButton.isHidden = isPrivate || (side && !split) || webChromeVisible
         scheduleChromeSync()
     }
 
@@ -1799,7 +2067,55 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         focusAddress()
     }
 
+    // A draft document asks before its tab closes: Save keeps it in the User
+    // Folder, Don't Save deletes it. One with nothing written just goes.
     private func closeTab(_ id: UUID) {
+        guard let tab = tabs.first(where: { $0.id == id }) else { return }
+        let active = id == activeTabID
+        let url = (active ? webView?.url : nil) ?? tab.url
+        guard url.isFileURL, AshaDocuments.isDraft(url), let page = active ? webView : tab.parked, let window else { removeTab(id); return }
+        guard window.attachedSheet == nil else { return }
+        let probe = "(() => { window.__ashaEditor?.save(); const b = document.body; return [b.innerText.replace(/\\s+/g, ' ').trim(), b.querySelectorAll('img,video,audio,iframe,table,hr,pre').length, (b.querySelector('h1')?.innerText || document.title).trim()]; })()"
+        page.evaluateJavaScript(probe) { [weak self] result, _ in
+            guard let self else { return }
+            let parts = result as? [Any] ?? []
+            let text = parts.first as? String ?? ""
+            let blocks = parts.count > 1 ? (parts[1] as? NSNumber)?.intValue ?? 0 : 0
+            let heading = parts.count > 2 ? parts[2] as? String ?? "" : ""
+            let name = heading.isEmpty ? tab.title : heading
+            let untitled = [ashaText("Untitled"), "Untitled", ""]
+            if blocks == 0, untitled.contains(text) {
+                AshaDocuments.discard(url)
+                self.removeTab(id)
+                self.closedTabURLs.removeAll { $0.standardizedFileURL == url.standardizedFileURL }
+                return
+            }
+            if !active { self.selectTab(id) }
+            let alert = NSAlert()
+            alert.messageText = ashaText("Save the document “%@”?", name)
+            alert.informativeText = ashaText("It stays in the User Folder, in Documents. If you don't save it, it's deleted for good.")
+            alert.addButton(withTitle: ashaText("Save"))
+            let discard = alert.addButton(withTitle: ashaText("Don't Save"))
+            discard.keyEquivalent = "d"
+            discard.keyEquivalentModifierMask = .command
+            alert.addButton(withTitle: ashaText("Cancel")).keyEquivalent = "\u{1b}"
+            alert.beginSheetModal(for: window) { [weak self] response in
+                guard let self else { return }
+                switch response {
+                case .alertFirstButtonReturn:
+                    AshaDocuments.setDraft(url, false)
+                    self.removeTab(id)
+                case .alertSecondButtonReturn:
+                    AshaDocuments.discard(url)
+                    self.removeTab(id)
+                    self.closedTabURLs.removeAll { $0.standardizedFileURL == url.standardizedFileURL }
+                default: break
+                }
+            }
+        }
+    }
+
+    private func removeTab(_ id: UUID) {
         guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }
         let wasActive = id == activeTabID
         closedTabURLs.append(tabs[index].url)
@@ -1833,6 +2149,8 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         if #available(macOS 15.0, *), let webView, let translator = pageTranslatorStorage as? AshaPageTranslator { translator.forget(webView) }
         stopFastFullscreen()
         hideReader()
+        // A tab whose page never opened has nothing to keep; it tries again when selected.
+        if failurePage != nil, let webView, webView.backForwardList.currentItem == nil { releaseWebSurface() }
         if let webView {
             enterPictureInPictureOnLeave(tab, webView)
             if let url = webView.url { tab.url = url }
@@ -1855,6 +2173,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         readerPage?.removeFromSuperview(); readerPage = nil
         readerSourceURL = nil
         nativePage?.removeFromSuperview(); nativePage = nil
+        hideFailure()
         findBar.pageChanged()
     }
 
@@ -1943,7 +2262,14 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         }
     }
 
-    @objc private func toggleSidebar() { setSidebarVisible(!sidebarVisible, animated: true) }
+    // With the address in the sidebar there is no bar to keep: Command-E
+    // takes the sidebar and the bar away together and brings both back.
+    @objc private func toggleSidebar() {
+        guard addressInSidebar else { return setSidebarVisible(!sidebarVisible, animated: true) }
+        if sidebarVisible && toolbarVisible { return setToolbarVisible(false) }
+        sidebarBeforeHidingToolbar = true
+        if toolbarVisible { setSidebarVisible(true, animated: true) } else { setToolbarVisible(true) }
+    }
 
     private func setSidebarVisible(_ visible: Bool, animated: Bool) {
         sidebarVisible = visible
@@ -1956,6 +2282,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         if sidebarVisible { sidebar.isHidden = false }
         applyChat()
         sidebar.setAccessibilityHidden(!sidebarVisible)
+        refreshAddressSteps()
         sidebarEdge?.isHidden = !sidebarVisible
         sidebarWidthConstraint?.constant = width
         sidebarButton.contentTintColor = AshaThemeStore.shared.selected.palette.accent
@@ -2201,6 +2528,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         var note = ""
         if case .unavailable(let reason) = tap.state, !AshaSoundSettings.listening(AshaListening.saved, muffled: false).isNeutral { note = reason }
         musicPanel.update(shown, hasSource: source != nil, autoMuffle: Self.autoMuffle, note: note)
+        lyricsView?.update(shown, rate: AshaListening.saved.speed.rate)
         musicPanel.setOthers(musicSources.filter { $0.key != nowPlaying && $0.value.state.playing && $0.value.view != nil }
             .sorted { $0.value.updated > $1.value.updated }
             .map { AshaMusicPanel.Other(id: Self.sourceKey($0.key), title: $0.value.state.title, host: $0.value.state.host, playing: $0.value.state.playing) })
@@ -2360,6 +2688,32 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     func toggleMusicPanel() {
         musicDismissedSource = musicVisible ? nowPlaying : nil
         setMusicVisible(!musicVisible, animated: true)
+    }
+    // The song's words over the page, until Esc or ⌃⌘T again.
+    func toggleLyrics() {
+        if let view = lyricsView {
+            view.stop()
+            view.removeFromSuperview()
+            lyricsView = nil
+            window?.makeFirstResponder(webView)
+            return
+        }
+        guard let host = contentContainer.superview else { return }
+        let view = AshaLyricsView()
+        host.addSubview(view, positioned: .above, relativeTo: nil)
+        NSLayoutConstraint.activate([
+            view.topAnchor.constraint(equalTo: contentContainer.topAnchor), view.bottomAnchor.constraint(equalTo: contentContainer.bottomAnchor),
+            view.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor), view.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor)
+        ])
+        view.onSeek = { [weak self] time in self?.musicCommand(.seek(time)) }
+        view.onToggle = { [weak self] in self?.musicCommand(.toggle) }
+        view.onClose = { [weak self] in self?.toggleLyrics() }
+        lyricsView = view
+        refreshMusic()
+        view.start { [weak self] in
+            guard let self else { return 0 }
+            return AshaAudioTap.webAudioProcess(of: self.nowPlaying.flatMap { self.musicSources[$0]?.view } ?? self.webView)
+        }
     }
     func musicPlayPause() { musicCommand(.toggle) }
     func musicNext() { musicCommand(.next) }
@@ -2574,7 +2928,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
 
     private func displayAddress(for url: URL) -> String {
         if url.scheme == "browser" {
-            return ["history": ashaText("History"), "bookmarks": ashaText("Bookmarks"), "passwords": ashaText("Passwords"), "flags": ashaText("Flags"), "about": ashaText("About the Browser")][url.host ?? ""] ?? ""
+            return ["history": ashaText("History"), "bookmarks": ashaText("Bookmarks"), "passwords": ashaText("Passwords"), "flags": ashaText("Flags"), "chat": ashaText("Chat"), "about": ashaText("About the Browser")][url.host ?? ""] ?? ""
         }
         if url.isFileURL { return url.path }
         guard let host = url.host?.replacingOccurrences(of: "www.", with: "") else { return url.absoluteString }
@@ -2604,8 +2958,9 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
                 textView.string = typedAddress
                 return true
             }
+            // Otherwise Escape leaves the field as it found it and returns to the page.
             textView.string = displayAddress(for: currentURL)
-            textView.selectAll(nil)
+            focusPage()
             return true
         default: break
         }
@@ -2619,6 +2974,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         let deleting = suppressCompletion || text.count < typedAddress.count
         suppressCompletion = false
         typedAddress = text
+        nativePage?.typed(text)
         let flags = AshaFlags.shared
         if suggestionEngine == nil {
             suggestionEngine = AshaSuggestionEngine(AshaSuggestionInput(
@@ -2663,6 +3019,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     }
 
     private func closeSuggestions() {
+        nativePage?.typed("")
         suggestions.hide()
         searchSuggestions.cancel()
         suggestionResult = .init(rows: [])
@@ -2700,6 +3057,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     }
 
     func controlTextDidEndEditing(_ notification: Notification) {
+        DispatchQueue.main.async { [weak self] in self?.refreshAddressSteps() }
         closeSuggestions()
         suggestionEngine = nil
         commandCache = nil
@@ -2852,6 +3210,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
             AshaBookmarkMenu.show(for: id, in: view) { [weak self] in self?.openInNewTab($0) }
         case let .selectTab(id): selectTab(id)
         case let .closeTab(id): closeTab(id)
+        case let .typing(value): nativePage?.typed(value)
         case let .address(value):
             addressField.stringValue = value
             openAddress()
@@ -2859,6 +3218,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     }
 
     private func scheduleChromeSync() {
+        refreshAddressSteps()
         guard chrome != nil, !chromeSyncScheduled else { return }
         chromeSyncScheduled = true
         DispatchQueue.main.async { [weak self] in
@@ -2879,8 +3239,9 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
             "reader": ["enabled": readerButton.isEnabled, "tip": readerButton.toolTip ?? "", "on": readerPage != nil] as [String: Any],
             "sidebarVisible": sidebarVisible,
             "sidebarWidth": Self.sidebarWidth,
+            "tabSize": AshaTabSize.current.rawValue,
             "toolbarVisible": toolbarVisible,
-            "chat": ["available": !isPrivate, "open": chatWanted, "split": Self.chatSplit,
+            "chat": ["available": !isPrivate, "open": chatWanted && !chatTabShown, "split": Self.chatSplit,
                      "height": chatWanted && Self.chatSplit ? (sidebar.bounds.height * Self.chatShare).rounded() : 0] as [String: Any],
             "placeholder": addressField.placeholderString ?? "",
             "addressTools": ["expanded": Self.addressToolsExpanded, "tip": addressToolsToggle.toolTip ?? ""] as [String: Any],
@@ -2939,10 +3300,12 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         updateWindowOpacity()
         window?.backgroundColor = .clear
         rootMaterial.applyTint(theme.glassTint, opacity: theme.isLight ? 0.34 : 0.48)
+        if chatBackdrop.superview != nil { chatBackdrop.applyTint(theme.glassTint, opacity: theme.isLight ? 0.34 : 0.48) }
         toolbar.applyTint(theme.glassTint, opacity: 0.24)
         sidebar.applyTint(theme.glassTint, opacity: 0.2)
         musicColumn.applyTint(theme.glassTint, opacity: 0.2)
         musicPanel.apply(palette)
+        lyricsView?.apply(palette)
         addressCapsule.applyTint(theme.glassTint, opacity: 0.28)
         findBar.applyTheme(theme)
         progress.color = palette.accent
@@ -2977,20 +3340,25 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
 
     // Command-L: into the address with it selected, and back to the page from it.
     func toggleAddress() {
-        let page: () -> Void = { [weak self] in
-            guard let self, let page = self.webView ?? self.blinkView else { return }
-            self.window?.makeFirstResponder(page)
-        }
+        let page: () -> Void = { [weak self] in self?.focusPage() }
         if webChromeVisible, let chrome { chrome.toggleAddress(page: page); return }
         if addressField.currentEditor() != nil, window?.firstResponder === addressField.currentEditor() { return page() }
         focusAddress()
     }
 
+    // Back to whatever is showing: a site, the reader or Asha's own page.
+    private func focusPage() {
+        let page: NSView? = readerPage ?? webView ?? blinkView ?? nativePage
+        if window?.makeFirstResponder(page) != true { window?.makeFirstResponder(nil) }
+    }
+
     func focusAddress() {
         if !toolbarVisible { setToolbarVisible(true) }
         if webChromeVisible { chrome?.focusAddress(); return }
+        addressCapsule.isHidden = false
         window?.makeFirstResponder(addressField)
         addressField.currentEditor()?.selectAll(nil)
+        refreshAddressSteps()
     }
 
     func reloadCurrentPage() { reload() }
@@ -3004,6 +3372,13 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     }
 
     func goHome() { navigate(to: homeURL) }
+
+    // After the first launch: the start page again, now with the name, and the address
+    // ready to type in.
+    func welcomed() {
+        if currentURL == homeURL { showNativePage(homeURL) }
+        focusAddress()
+    }
     func goBackInHistory() { goBack() }
     func goForwardInHistory() { goForward() }
 
@@ -3086,9 +3461,11 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     func openHistoryEntry(_ url: URL) { navigate(to: url) }
     func findStep(forward: Bool) { findBar.step(forward: forward) }
 
-    func zoomIn() { setPageZoom(pageZoom * 1.1) }
-    func zoomOut() { setPageZoom(pageZoom / 1.1) }
-    func resetZoom() { setPageZoom(1) }
+    // In the chat, Command-plus and Command-minus size its text instead.
+    private var chatTakesZoom: Bool { chatTabShown || (chatWanted && chatPanel?.isTyping == true) }
+    func zoomIn() { if chatTakesZoom { chatPanel?.zoom(1.1) } else { setPageZoom(pageZoom * 1.1) } }
+    func zoomOut() { if chatTakesZoom { chatPanel?.zoom(1 / 1.1) } else { setPageZoom(pageZoom / 1.1) } }
+    func resetZoom() { if chatTakesZoom { chatPanel?.zoom(nil) } else { setPageZoom(1) } }
 
     private func setPageZoom(_ value: CGFloat) {
         pageZoom = AshaPageZoom.limited(value)
@@ -3162,6 +3539,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         clearActiveSurface()
         let page = NativeAshaPage(url: url, navigate: { [weak self] target in self?.navigate(to: target) },
                                   openInNewTab: { [weak self] target in self?.openInNewTab(target) })
+        page.onFocusAddress = { [weak self] in self?.focusAddress() }
         nativePage = page
         pin(page)
         addressField.stringValue = displayAddress(for: url)
@@ -3176,7 +3554,8 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     }
 
     private func showWebPage(_ url: URL) {
-        if usesBlink, showBlinkPage(url) { return }
+        // Documents are edited in WebKit, which saves them as they change.
+        if usesBlink, !AshaDocuments.isDocument(url), showBlinkPage(url) { return }
         releaseWebSurface()
         clearActiveSurface()
         let webView = ensureWebSurface()
@@ -3187,7 +3566,8 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         AshaContentBlocker.shared.whenReady { [weak self, weak webView] in
             guard let self, let webView, self.webView === webView, self.currentURL == url else { return }
             AshaContentBlocker.shared.apply(to: webView, for: url)
-            if url.isFileURL { webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent()) }
+            // A document may show pictures from anywhere in Documents.
+            if url.isFileURL { webView.loadFileURL(url, allowingReadAccessTo: AshaDocuments.isDocument(url) ? AshaDocuments.folder : url.deletingLastPathComponent()) }
             else { webView.load(URLRequest(url: url)) }
         }
     }
@@ -3247,7 +3627,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         window?.title = view.title.isEmpty ? appName : "\(view.title) — \(appName)"
         progress.doubleValue = view.progress
         progress.isHidden = !view.isLoading
-        if !view.isLoading { view.evaluateJavaScript(AshaHints.script) { _ in } }
+        if !view.isLoading { view.evaluateJavaScript(AshaFocusGuard.script + AshaHints.script) { _ in } }
         updateNavigationButtons()
         scheduleChromeSync()
     }
@@ -3286,10 +3666,42 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         scheduleChromeSync()
     }
 
+    // The article Reader Mode finds becomes a document in the User Folder,
+    // open in a new tab to edit, with a link back to where it came from.
+    func editAsDocument() {
+        guard let webView, !webView.isLoading, !AshaDocuments.isDocument(currentURL) else { return }
+        if readerResources == nil { readerResources = AshaReaderResources() }
+        guard let readerResources else { return }
+        AshaReader.extract(from: webView, resources: readerResources) { [weak self] document in
+            guard let self else { return }
+            guard let document else { self.showReaderRefusal(); return }
+            let file = AshaDocuments.fromReader(document)
+            AshaDocuments.setDraft(file, true)
+            self.openInNewTab(file)
+        }
+    }
+
+    // A document the chat rewrote on disk shows its new text.
+    func reloadIfShowing(_ file: URL) {
+        guard currentURL.isFileURL, currentURL.resolvingSymlinksInPath().path == file.resolvingSymlinksInPath().path else { return }
+        webView?.reload()
+    }
+
+    // "Ask Asha" in a document: the chat opens with the passage quoted, ready
+    // for the question.
+    func askChat(about text: String, in title: String) {
+        guard !isPrivate else { return }
+        if !sidebarVisible { setSidebarVisible(true, animated: true) }
+        if !chatWanted { showChat(true) }
+        let quote = text.isEmpty ? "" : "\n«\(text)»\n"
+        chatPanel?.draft(ashaText("In the document “%@”:", title) + quote)
+    }
+
     // The page stays loaded behind the reader, so leaving it is instant.
-    private func showReader(_ document: AshaReaderDocument) {
+    private func showReader(_ document: AshaReaderDocument, note: AshaReaderPage.Note? = nil) {
         readerPage?.removeFromSuperview()
         let page = AshaReaderPage(document: document) { [weak self] target in self?.navigate(to: target) }
+        page.note = note
         readerPage = page
         readerSourceURL = document.url
         webView?.isHidden = true
@@ -3315,25 +3727,131 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         guard let readerResources else { return }
         compiling = true
         updateReaderButton()
-        AshaReader.extract(from: webView, resources: readerResources) { [weak self, weak webView] document in
+        AshaReader.analyze(webView, resources: readerResources) { [weak self, weak webView] analysis in
             guard let self else { return }
             self.compiling = false
             guard let webView, self.webView === webView else { self.updateReaderButton(); return }
-            guard let document else {
+            guard let document = analysis.document else {
                 self.updateReaderButton()
-                self.showReaderRefusal()
+                self.offerCheckAfterRefusal(analysis, in: webView)
                 return
             }
             self.showReader(document)
+            self.readerAnalysis = analysis
+            self.offerReaderCheck(document)
         }
     }
 
-    private func showReaderRefusal() {
+    // MARK: Reader check
+
+    // The page's text leaves Asha only when the user asks for the check, or has turned
+    // on checking by itself in browser://flags. Private windows never offer it.
+    private func offerReaderCheck(_ document: AshaReaderDocument) {
+        guard !isPrivate, let analysis = readerAnalysis, !analysis.pieces.isEmpty, let page = readerPage else { return }
+        AshaReaderJudge.backend { [weak self, weak page] backend in
+            guard let self, let backend, let page, page === self.readerPage, page.note == nil else { return }
+            if analysis.isDoubtful, AshaFlags.shared.isEnabled(AshaFlags.readerCheck) {
+                self.startReaderCheck(from: document, with: backend)
+            } else {
+                page.note = AshaReaderPage.Note(text: self.readerCheckOffer(backend), button: ashaText("Check")) { [weak self] in
+                    self?.startReaderCheck(from: document, with: backend)
+                }
+            }
+        }
+    }
+
+    private func readerCheckOffer(_ backend: AshaChatBackend) -> String {
+        let offer = AshaPigeon.isOn ? ashaText("The pigeon can check that nothing is lost or extra.") : ashaText("A model can check that nothing is lost or extra.")
+        return offer + " " + (AshaReaderJudge.isLocal(backend) ? ashaText("The page's text stays on this Mac.") : ashaText("The page's text will go to %@.", backend.title))
+    }
+
+    private func startReaderCheck(from document: AshaReaderDocument?, with backend: AshaChatBackend) {
+        guard let analysis = readerAnalysis, let page = readerPage, let webView else { return }
+        readerJudge?.stop()
+        page.note = AshaReaderPage.Note(text: AshaPigeon.isOn ? ashaText("The pigeon is reading the page…") : ashaText("Checking the page…"), button: ashaText("Stop")) { [weak self] in
+            guard let self else { return }
+            self.readerJudge?.stop()
+            self.readerJudge = nil
+            if let document {
+                self.readerPage?.note = nil
+                self.offerReaderCheck(document)
+            } else { self.hideReader() }
+        }
+        readerJudge = AshaReaderJudge(pieces: analysis.pieces, title: webView.title ?? "", host: currentURL.host ?? "", backend: backend) { [weak self, weak page, weak webView] outcome in
+            guard let self, let page, let webView, page === self.readerPage, webView === self.webView else { return }
+            self.readerJudge = nil
+            switch outcome {
+            case let .keep(indices):
+                AshaReader.build(indices, from: webView) { [weak self, weak page] built in
+                    guard let self, let page, page === self.readerPage else { return }
+                    guard let built else { self.readerCheckFailed(ashaText("The page changed while it was being checked."), document); return }
+                    self.readerChecked(built, indices, before: document, analysis)
+                }
+            case .notAnArticle:
+                self.readerCheckFailed(ashaText("The check found no article on this page."), document)
+            case let .failure(reason):
+                self.readerCheckFailed(reason, document)
+            }
+        }
+    }
+
+    private func readerCheckFailed(_ reason: String, _ document: AshaReaderDocument?) {
+        guard document == nil else { readerPage?.note = AshaReaderPage.Note(text: reason); return }
+        hideReader()
+        showReaderRefusal(reason)
+    }
+
+    private func readerChecked(_ built: AshaReaderDocument, _ indices: [Int], before: AshaReaderDocument?, _ analysis: AshaReaderAnalysis) {
+        guard let before else {
+            showReader(built)
+            readerPage?.note = AshaReaderPage.Note(text: AshaPigeon.isOn ? ashaText("The pigeon found this text.") : ashaText("The model found this text."))
+            return
+        }
+        let difference = AshaReaderCheck.difference(shown: before.plainText, kept: indices, pieces: analysis.pieces)
+        guard !difference.isEmpty else {
+            readerPage?.note = AshaReaderPage.Note(text: AshaPigeon.isOn ? ashaText("The pigeon checked. Everything is in place.") : ashaText("Checked. Everything is in place."))
+            return
+        }
+        var checked = built
+        checked.byline = before.byline
+        checked.site = before.site
+        let text = ashaText(AshaPigeon.isOn ? "The pigeon checked. Pieces returned: %@, removed: %@." : "Checked. Pieces returned: %@, removed: %@.", String(difference.returned), String(difference.removed))
+        showCheckedReader(checked, before: before, text: text)
+    }
+
+    // Both versions stay at hand, so the check is never the last word.
+    private func showCheckedReader(_ checked: AshaReaderDocument, before: AshaReaderDocument, text: String) {
+        showReader(checked, note: AshaReaderPage.Note(text: text, button: ashaText("As It Was")) { [weak self] in
+            self?.showReader(before, note: AshaReaderPage.Note(text: ashaText("The page without the check."), button: ashaText("With the Check")) { [weak self] in
+                self?.showCheckedReader(checked, before: before, text: text)
+            })
+        })
+    }
+
+    // Asha found nothing to read. The user can still have the page checked.
+    private func offerCheckAfterRefusal(_ analysis: AshaReaderAnalysis, in view: WKWebView) {
+        guard !isPrivate, !analysis.pieces.isEmpty else { showReaderRefusal(); return }
+        AshaReaderJudge.backend { [weak self, weak view] backend in
+            guard let self, let view, self.webView === view, self.readerPage == nil else { return }
+            guard let backend else { self.showReaderRefusal(); return }
+            self.showReaderRefusal(self.readerCheckOffer(backend)) { [weak self, weak view] in
+                guard let self, let view, self.webView === view, self.readerPage == nil else { return }
+                self.showReader(AshaReaderDocument(waiting: view.title ?? "", url: self.currentURL))
+                self.readerAnalysis = analysis
+                self.startReaderCheck(from: nil, with: backend)
+            }
+        }
+    }
+
+    private func showReaderRefusal(_ detail: String? = nil, check: (() -> Void)? = nil) {
         guard let window else { return }
         let alert = NSAlert()
         alert.messageText = ashaText("There's no article to read on this page")
-        alert.informativeText = ashaText("Reader Mode doesn't open pages where it finds no connected text, so it never silently loses anything.")
-        alert.beginSheetModal(for: window)
+        alert.informativeText = detail ?? ashaText("Reader Mode doesn't open pages where it finds no connected text, so it never silently loses anything.")
+        guard let check else { alert.beginSheetModal(for: window); return }
+        alert.addButton(withTitle: ashaText("OK"))
+        alert.addButton(withTitle: ashaText("Check"))
+        alert.beginSheetModal(for: window) { if $0 == .alertSecondButtonReturn { check() } }
     }
 
     // Page scripts depend on the site's exception, so they are set again per navigation.
@@ -3354,7 +3872,9 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         controller.addUserScript(WKUserScript(source: AshaFastFullscreen.controllerScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         if AshaFlags.shared.isEnabled(AshaFlags.pictureInPicture) { controller.addUserScript(AshaPictureInPicture.userScript) }
         controller.addUserScript(AshaMusicScript.userScript)
+        controller.addUserScript(AshaFocusGuard.userScript)
         controller.addUserScript(AshaHints.userScript)
+        if !isPrivate { controller.addUserScript(AshaDocuments.userScript) }
         if let url, (AshaFlags.shared.isEnabled(AshaFlags.chromeIdentity) ? AshaSiteIdentity.userAgent(for: url) : nil) != nil { controller.addUserScript(AshaSiteIdentity.chromeUserScript) }
         // Diagnostics: pages play at volume zero, so checks make no sound.
         if ProcessInfo.processInfo.environment["ASHA_SILENT"] != nil {
@@ -3372,6 +3892,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         let views = [webView].compactMap { $0 } + tabs.compactMap(\.parked)
         for view in views {
             if #available(macOS 14.0, *) { view.configuration.websiteDataStore.proxyConfigurations = AshaPrivacy.proxyConfigurations(settings) }
+            AshaPrivacy.applyTrackingPrevention(settings, to: view.configuration.websiteDataStore)
             view.configuration.preferences.isFraudulentWebsiteWarningEnabled = settings.fraudWarnings
         }
         AshaContentBlocker.shared.updatePrivacyRules(AshaPrivacy.ruleListJSON(settings)) { [weak self] in
@@ -3404,6 +3925,8 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         configuration.userContentController.add(fastFullscreenHandler, name: AshaFastFullscreen.handlerName)
         configuration.userContentController.add(pictureInPictureHandler, name: AshaPictureInPicture.handlerName)
         configuration.userContentController.add(musicHandler, name: AshaMusicScript.handlerName)
+        configuration.userContentController.add(AshaDocuments.shared, name: AshaDocuments.handlerName)
+        configuration.userContentController.addScriptMessageHandler(AshaDocuments.shared, contentWorld: .page, name: AshaDocuments.replyHandlerName)
         if AshaFlags.shared.isEnabled(AshaFlags.pictureInPicture) { AshaPictureInPicture.enable(on: configuration) }
         AshaFlags.shared.apply(to: configuration.preferences)
         installScripts(on: configuration.userContentController, for: currentURL)
@@ -3580,6 +4103,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
             if blinkView.isLoading { blinkView.stopLoading() } else { blinkView.reload() }
         } else if let webView {
             if webView.isLoading { webView.stopLoading() }
+            else if let failurePage { failurePage.tryAgain() }
             else { webView.reload() }
         } else {
             showNativePage(currentURL)
@@ -3759,7 +4283,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         if let original = upgradedToHTTPS.removeValue(forKey: ObjectIdentifier(webView)), (error as NSError).code != NSURLErrorCancelled {
             offerInsecure(original, in: webView)
         }
-        if webView === self.webView { showFailure(error) }
+        if webView === self.webView { showFailure(error, neverOpened: true) }
     }
     // A background page whose process died is loaded again when its tab is selected.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -3770,6 +4294,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     }
     // Each site opens at its own zoom.
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if webView === self.webView { hideFailure() }
         guard webView === self.webView, readerPage == nil else { return }
         let zoom = AshaPageZoom.saved(for: webView.url?.host)
         if zoom != pageZoom { pageZoom = zoom; applyPageZoom() }
@@ -3784,9 +4309,23 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         loadFavicon(from: webView)
     }
 
-    private func showFailure(_ error: Error) {
+    private func showFailure(_ error: Error, neverOpened: Bool = false) {
         progress.isHidden = true
         updateReaderButton()
+        let failure = error as NSError
+        let url = failure.userInfo[NSURLErrorFailingURLErrorKey] as? URL ?? currentURL
+        guard neverOpened, let webView, AshaPageFailureView.covers(failure, url) else { return }
+        hideFailure()
+        let page = AshaPageFailureView(error: failure, url: url, canLeave: webView.backForwardList.currentItem != nil,
+                                       retry: { [weak webView] in webView?.load(URLRequest(url: url)) },
+                                       leave: { [weak self] in self?.hideFailure() })
+        failurePage = page
+        pin(page)
+    }
+
+    private func hideFailure() {
+        failurePage?.removeFromSuperview()
+        failurePage = nil
     }
 }
 
@@ -3798,13 +4337,14 @@ struct AshaAgentTabInfo {
     let url: URL
     let active: Bool
     let folder: String?
+    var lastActive = Date()
 }
 
 extension BrowserWindowController {
     var agentTabs: [AshaAgentTabInfo] {
         tabs.map { tab in
             AshaAgentTabInfo(id: tab.id, title: tab.title, url: tab.url, active: tab.id == activeTabID,
-                             folder: tabFolders.first { $0.id == tab.folder }?.name)
+                             folder: tabFolders.first { $0.id == tab.folder }?.name, lastActive: tab.lastActive)
         }
     }
     var agentActiveTab: UUID? { activeTabID }
@@ -3816,7 +4356,113 @@ extension BrowserWindowController {
     }
 
     func agentSelect(_ id: UUID) { selectTab(id) }
-    func agentClose(_ id: UUID) { closeTab(id) }
+
+    // The chat's tabs tool. Folders go by name, as list_tabs shows them.
+    func agentArrange(_ action: String, _ id: UUID?, _ arguments: [String: Any]) -> (ok: Bool, text: String) {
+        func folder(_ name: String) -> AshaTabFolder? {
+            tabFolders.first { $0.name.compare(name.trimmingCharacters(in: .whitespaces), options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
+        }
+        func resolve(_ given: String) -> UUID? {
+            let prefix = given.lowercased().trimmingCharacters(in: .whitespaces)
+            guard !prefix.isEmpty else { return nil }
+            return tabs.first { $0.id.uuidString.lowercased().hasPrefix(prefix) }?.id
+        }
+        let folderName = arguments["folder"] as? String ?? ""
+        let name = String((arguments["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(100))
+        let noFolder = (false, "No folder named \(folderName). list_tabs shows the folders.")
+        switch action {
+        case "move":
+            guard let id, let index = tabs.firstIndex(where: { $0.id == id }) else { return (false, "No tab with that id.") }
+            guard let position = (arguments["position"] as? NSNumber)?.intValue else { return (false, "position is missing.") }
+            let tab = tabs.remove(at: index)
+            let place = max(0, min(tabs.count, position - 1))
+            tabs.insert(tab, at: place)
+            // Landing between two tabs of a folder joins it; leaving its own folder's tabs leaves it.
+            let before = place > 0 ? tabs[place - 1].folder : nil
+            let after = place + 1 < tabs.count ? tabs[place + 1].folder : nil
+            if before == after { tab.folder = before } else if tab.folder != before && tab.folder != after { tab.folder = nil }
+            pruneFolders()
+            renderTabs()
+            return (true, "The tab is at place \(place + 1) of \(tabs.count).")
+        case "next", "previous":
+            guard let current = tabs.firstIndex(where: { $0.id == activeTabID }), tabs.count > 1 else { return (false, "There is no other tab.") }
+            let target = tabs[(current + (action == "next" ? 1 : tabs.count - 1)) % tabs.count]
+            selectTab(target.id)
+            return (true, "In front: \(target.title.isEmpty ? target.url.absoluteString : target.title).")
+        case "new":
+            newTab()
+            if let made = activeTabID, let wanted = arguments["folder"] as? String, !wanted.trimmingCharacters(in: .whitespaces).isEmpty {
+                if let existing = folder(wanted) { moveTab(made, toFolder: existing.id) } else {
+                    let folder = AshaTabFolder(id: UUID(), name: String(wanted.trimmingCharacters(in: .whitespaces).prefix(100)), collapsed: false)
+                    tabFolders.append(folder)
+                    moveTab(made, toFolder: folder.id)
+                }
+            }
+            return (true, "Opened a new tab \(activeTabID.map { String($0.uuidString.prefix(8)).lowercased() } ?? "") on the start page.")
+        case "close_old":
+            // Tabs not looked at for a while; the one in front and any that play sound stay.
+            let hours = max(1, (arguments["hours"] as? NSNumber)?.doubleValue ?? 24)
+            let playing = Set(musicSources.values.filter { Self.audible($0.state) }.compactMap { $0.view.map(ObjectIdentifier.init) })
+            let old = tabs.filter { tab in
+                guard tab.id != activeTabID, Date().timeIntervalSince(tab.lastActive) >= hours * 3600 else { return false }
+                if let view = tab.parked, playing.contains(ObjectIdentifier(view)) { return false }
+                return true
+            }
+            guard !old.isEmpty else { return (true, "No tab has gone unseen for \(Int(hours)) hours.") }
+            let names = old.map { $0.title.isEmpty ? $0.url.absoluteString : $0.title }
+            old.map(\.id).forEach(removeTab)
+            return (true, "Closed \(old.count): " + names.joined(separator: "; ") + ". reopen brings the last one back.")
+        case "reopen":
+            guard !closedTabURLs.isEmpty else { return (false, "No tab was closed in this window.") }
+            reopenClosedTab()
+            return (true, "Reopened \(currentURL.absoluteString).")
+        case "new_folder":
+            guard !name.isEmpty else { return (false, "name is missing.") }
+            var ids = (arguments["tabs"] as? [String] ?? []).compactMap(resolve)
+            if ids.isEmpty, let id { ids = [id] }
+            guard !ids.isEmpty else { return (false, "No tab with those ids.") }
+            let made = AshaTabFolder(id: UUID(), name: name, collapsed: false)
+            tabFolders.append(made)
+            ids.forEach { moveTab($0, toFolder: made.id) }
+            pruneFolders()
+            renderTabs()
+            return (true, "Made the folder \(name) with \(ids.count) tab\(ids.count == 1 ? "" : "s").")
+        case "add_to_folder":
+            guard let id else { return (false, "No tab with that id.") }
+            let wanted = folderName.trimmingCharacters(in: .whitespacesAndNewlines)
+            if wanted.isEmpty || wanted.lowercased() == "none" { moveTab(id, toFolder: nil); return (true, "The tab is out of its folder.") }
+            if let existing = folder(wanted) { moveTab(id, toFolder: existing.id); return (true, "The tab is in \(existing.name).") }
+            let made = AshaTabFolder(id: UUID(), name: String(wanted.prefix(100)), collapsed: false)
+            tabFolders.append(made)
+            moveTab(id, toFolder: made.id)
+            return (true, "Made the folder \(made.name) and put the tab in it.")
+        case "rename_folder":
+            guard let existing = folder(folderName), let index = tabFolders.firstIndex(where: { $0.id == existing.id }) else { return noFolder }
+            guard !name.isEmpty else { return (false, "name is missing.") }
+            tabFolders[index].name = name
+            renderTabs()
+            return (true, "Renamed to \(name).")
+        case "collapse_folder", "expand_folder":
+            guard let existing = folder(folderName), let index = tabFolders.firstIndex(where: { $0.id == existing.id }) else { return noFolder }
+            tabFolders[index].collapsed = action == "collapse_folder"
+            renderTabs()
+            return (true, action == "collapse_folder" ? "Folded." : "Unfolded.")
+        case "remove_folder":
+            guard let existing = folder(folderName) else { return noFolder }
+            tabs.filter { $0.folder == existing.id }.forEach { $0.folder = nil }
+            pruneFolders()
+            renderTabs()
+            return (true, "Removed the folder; its tabs stay.")
+        case "close_folder":
+            guard let existing = folder(folderName) else { return noFolder }
+            let ids = tabs.filter { $0.folder == existing.id }.map(\.id)
+            ids.forEach(removeTab)
+            return (true, "Closed \(ids.count) tab\(ids.count == 1 ? "" : "s").")
+        default:
+            return (false, "Unknown action \(action).")
+        }
+    }
+    func agentClose(_ id: UUID) { removeTab(id) }
 
     func agentNavigate(_ id: UUID, _ command: String) -> String? {
         selectTab(id)
@@ -3904,6 +4550,84 @@ extension AppDelegate: AshaAgentHost {
         return (front, id)
     }
 
+    // The chat's selection tool: the text the user selected, read or replaced
+    // where they could type it themselves, so Command-Z undoes it.
+    private func agentSelection(_ arguments: [String: Any], reply: @escaping (AshaAgentReply) -> Void) {
+        guard let (window, id) = agentTab(arguments) else { reply(.error("No such tab. list_tabs shows the ids.")); return }
+        let editable = "(a => !!a && (a.isContentEditable || a.tagName === 'TEXTAREA' || a.tagName === 'INPUT'))(document.activeElement)"
+        let script: String
+        if (arguments["action"] as? String) == "replace" {
+            var text = arguments["text"] as? String ?? ""
+            let html = arguments["html"] as? Bool ?? false
+            if html {
+                text = text.replacingOccurrences(of: "<script[\\s\\S]*?</script>", with: "", options: [.regularExpression, .caseInsensitive])
+                    .replacingOccurrences(of: "\\son[a-z]+\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+)", with: "", options: [.regularExpression, .caseInsensitive])
+            }
+            let literal = String(decoding: (try? JSONSerialization.data(withJSONObject: [text])) ?? Data("[\"\"]".utf8), as: UTF8.self) + "[0]"
+            script = "(() => { if (!\(editable)) return { error: 'The selection is not where the user can type, so it cannot be replaced.' }; const html = \(html) && document.activeElement.isContentEditable; return { ok: document.execCommand(html ? 'insertHTML' : 'insertText', false, \(literal)) }; })()"
+        } else {
+            script = "(() => { const s = getSelection(); const a = document.activeElement; let text = s.toString(); if (!text && a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT')) text = (a.value || '').slice(a.selectionStart || 0, a.selectionEnd || 0); let html = ''; if (s.rangeCount && !s.isCollapsed) { const d = document.createElement('div'); d.appendChild(s.getRangeAt(0).cloneContents()); html = d.innerHTML; } return { text: text.slice(0, 50000), html: html.slice(0, 50000), editable: \(editable) }; })()"
+        }
+        window.agentEvaluate(id, script) { value, error in
+            if let error { reply(.error(error)); return }
+            guard let object = value as? [String: Any] else { reply(.error("The page didn't answer.")); return }
+            if let problem = object["error"] as? String { reply(.error(problem)); return }
+            if object["ok"] != nil {
+                reply((object["ok"] as? Bool) == false ? .error("The page didn't take the text.") : .text("Replaced the selection."))
+                return
+            }
+            let text = object["text"] as? String ?? ""
+            guard !text.isEmpty else { reply(.text("Nothing is selected in that tab.")); return }
+            var answer = "Selected text:\n\(text)"
+            if let html = object["html"] as? String, !html.isEmpty, html != text { answer += "\n\nAs HTML:\n\(html)" }
+            answer += (object["editable"] as? Bool) == true ? "\n\nThe user can edit it here, so replace works." : "\n\nIt is on a page the user can't edit, so replace won't work."
+            reply(.text(answer))
+        }
+    }
+
+    // The chat's document tool: the open document through its editor, so a
+    // change shows at once and Command-Z takes it back.
+    private func agentDocument(_ arguments: [String: Any], reply: @escaping (AshaAgentReply) -> Void) {
+        func literal(_ value: String) -> String {
+            String(decoding: (try? JSONSerialization.data(withJSONObject: [value])) ?? Data("[\"\"]".utf8), as: UTF8.self) + "[0]"
+        }
+        let action = arguments["action"] as? String ?? "read"
+        let html = arguments["html"] as? String ?? ""
+        switch action {
+        case "list":
+            let entries = AshaDocuments.list()
+            reply(.text(entries.isEmpty ? "No documents yet." : entries.map { "\($0.title) — \($0.url.absoluteString)" }.joined(separator: "\n")))
+            return
+        case "create":
+            let title = (arguments["title"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let clean = html.replacingOccurrences(of: "<script[\\s\\S]*?</script>", with: "", options: [.regularExpression, .caseInsensitive])
+                .replacingOccurrences(of: "\\son[a-z]+\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+)", with: "", options: [.regularExpression, .caseInsensitive])
+            let file = AshaDocuments.create(title: title.isEmpty ? ashaText("Untitled") : title, body: clean.isEmpty ? nil : clean)
+            (active ?? browser)?.openInNewTab(file)
+            reply(.text("Created and opened \(file.absoluteString)."))
+            return
+        default: break
+        }
+        guard let (window, id) = agentTab(arguments) else { reply(.error("No tab with that id.")); return }
+        let call: String
+        switch action {
+        case "replace": call = "e.replaceAll(\(literal(html)))"
+        case "append": call = "e.append(\(literal(html)))"
+        case "replace_text": call = "({ replaced: e.replaceText(\(literal(arguments["find"] as? String ?? "")), \(literal(arguments["replace_with"] as? String ?? ""))) })"
+        default: call = "e.read()"
+        }
+        let script = "(async () => { const e = window.__ashaEditor; if (!e) return { error: \"The tab isn't a document. Open one from the User Folder's Documents, or create one.\" }; return \(call); })()"
+        window.agentEvaluate(id, script) { value, problem in
+            if let problem { reply(.error(problem)); return }
+            if let result = value as? [String: Any], let error = result["error"] as? String { reply(.error(error)); return }
+            if let result = value as? [String: Any], JSONSerialization.isValidJSONObject(result), let data = try? JSONSerialization.data(withJSONObject: result) {
+                reply(.text(String(decoding: data.prefix(200_000), as: UTF8.self)))
+            } else {
+                reply(.text(action == "read" ? "Nothing came back." : "Done. The user can undo it with Command-Z."))
+            }
+        }
+    }
+
     // After an action: a moment for a navigation to start, then until it ends.
     private func agentSettle(_ window: BrowserWindowController, _ id: UUID, then: @escaping () -> Void) {
         let deadline = Date().addingTimeInterval(20)
@@ -3937,7 +4661,10 @@ extension AppDelegate: AshaAgentHost {
                 for tab in window.agentTabs {
                     var line = "\(Self.shortID(tab.id))  \(tab.title.isEmpty ? "Untitled" : tab.title) — \(tab.url.absoluteString)"
                     if let folder = tab.folder { line += "  [folder: \(folder)]" }
-                    if tab.active { line += "  (active)" }
+                    if tab.active { line += "  (active)" } else {
+                        let hours = Int(Date().timeIntervalSince(tab.lastActive) / 3600)
+                        if hours >= 1 { line += hours < 48 ? "  (last seen \(hours) h ago)" : "  (last seen \(hours / 24) days ago)" }
+                    }
                     lines.append(line)
                 }
             }
@@ -4007,6 +4734,20 @@ extension AppDelegate: AshaAgentHost {
                 guard let png else { reply(.error(problem ?? "No picture.")); return }
                 reply(AshaAgentReply(content: [.png(png)]))
             }
+
+        case "tabs":
+            let action = arguments["action"] as? String ?? ""
+            if arguments["tab"] != nil || ["move", "add_to_folder"].contains(action) {
+                guard let (window, id) = agentTab(arguments) else { reply(.error("No tab with that id. list_tabs shows the ids.")); return }
+                let result = window.agentArrange(action, id, arguments)
+                reply(result.ok ? .text(result.text) : .error(result.text))
+            } else {
+                guard let window = (active.flatMap { $0.isPrivate ? nil : $0 }) ?? agentWindows.last else { reply(.error("No Asha window is open.")); return }
+                let result = window.agentArrange(action, window.agentActiveTab, arguments)
+                reply(result.ok ? .text(result.text) : .error(result.text))
+            }
+        case "selection":
+            agentSelection(arguments, reply: reply)
 
         default:
             reply(.error("Unknown tool."))
@@ -4084,6 +4825,8 @@ extension AppDelegate: AshaAgentHost {
         case "user_folder":
             let result = AshaUserFolder.handle(arguments)
             reply(result.ok ? .text(result.text) : .error(result.text))
+        case "document":
+            agentDocument(arguments, reply: reply)
         case "watcher":
             let result = AshaWatchers.shared.handle(arguments)
             reply(result.ok ? .text(result.text) : .error(result.text))
@@ -4161,6 +4904,23 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
             self?.browser?.toggleVoice()
         }
         AshaUserFolder.linkInHome()
+        NotificationCenter.default.addObserver(forName: AshaDocuments.changedOnDisk, object: nil, queue: .main) { [weak self] note in
+            guard let file = note.object as? URL else { return }
+            self?.windows.forEach { $0.reloadIfShowing(file) }
+        }
+        NotificationCenter.default.addObserver(forName: AshaDocuments.askChat, object: nil, queue: .main) { [weak self] note in
+            guard let self else { return }
+            let window = (note.object as? WKWebView)?.window
+            let target = self.windows.first { $0.window === window } ?? self.browser
+            target?.askChat(about: note.userInfo?["text"] as? String ?? "", in: note.userInfo?["title"] as? String ?? "")
+        }
+        AshaWakeWord.shared.onWake = { [weak self] in
+            NSApp.activate(ignoringOtherApps: true)
+            self?.browser?.window?.makeKeyAndOrderFront(nil)
+            self?.browser?.toggleVoice()
+        }
+        AshaWakeWord.shared.start()
+        AshaPhoneChat.shared.start()
         AshaWatchers.shared.start()
         AshaGlobalKeys.shared.register(keyCode: kVK_ANSI_E, modifiers: cmdKey | optionKey) { AshaQuickNote.shared.toggle() }
         AshaGlobalKeys.shared.register(keyCode: kVK_ANSI_O, modifiers: cmdKey | optionKey) { [weak self] in
@@ -4184,6 +4944,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         AshaChromeStyles.shared.startWatching()
         AshaShortcuts.shared.startWatching()
         AshaKeyboardSounds.shared.start()
+        restoreSessionCookies()
         let savedWindows = AshaSessionStore.shared.load()
         if savedWindows.isEmpty {
             openWindow(requested ?? homeURL)
@@ -4198,9 +4959,14 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         resourcePressure.start()
         AshaAgentServer.shared.host = self
         AshaAgentServer.shared.startIfEnabled()
-        // The tour, once, on a first launch (not for checks with their own folder).
-        if !AshaTutorial.shared.wasSeen, ProcessInfo.processInfo.environment["ASHA_SUPPORT_DIR"] == nil {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in AshaTutorial.shared.show(over: self?.browser?.window) }
+        // The pigeon says hello, once, on a first launch (not for checks with their own
+        // folder). The tour with the shortcuts stays in Help.
+        if ProcessInfo.processInfo.environment["ASHA_SUPPORT_DIR"] == nil {
+            if AshaPigeon.isOn, !AshaWelcome.shared.wasSeen {
+                if !showWelcome(), !AshaTutorial.shared.wasSeen { showTutorial() }
+            } else if !AshaWelcome.shared.wasSeen, !AshaTutorial.shared.wasSeen {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.showTutorial() }
+            }
         }
         // Diagnostics: more addresses to open in tabs, comma separated.
         if let extra = ProcessInfo.processInfo.environment["ASHA_EXTRA_TABS"] {
@@ -4290,10 +5056,29 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         }
     }
 
-    // Clearing is asynchronous, so quitting waits for it, but never for long.
+    // The first pages wait for the saved cookies, but never for long.
+    private func restoreSessionCookies() {
+        let store = WKWebsiteDataStore.default()
+        AshaPrivacy.applyTrackingPrevention(AshaPrivacyStore.shared.settings, to: store)
+        var ready = false
+        AshaSessionCookies.shared.start(in: store.httpCookieStore) { ready = true }
+        let limit = Date().addingTimeInterval(3)
+        while !ready, Date() < limit { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.02)) }
+    }
+
+    // Clearing and saving are asynchronous, so quitting waits for them, but never for long.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard AshaPrivacyStore.shared.settings.clearDataOnQuit else { return .terminateNow }
         var answered = false
+        guard AshaPrivacyStore.shared.settings.clearDataOnQuit else {
+            let quit = {
+                guard !answered else { return }
+                answered = true
+                NSApp.reply(toApplicationShouldTerminate: true)
+            }
+            AshaSessionCookies.shared.save(done: quit)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: quit)
+            return .terminateLater
+        }
         let answer = {
             guard !answered else { return }
             answered = true
@@ -4417,6 +5202,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         add(file, "Remove All Extensions", #selector(removeExtensions))
         add(file, "Open User Folder", #selector(openUserFolder), "u", [.command, .option])
         add(file, "Quick Note", #selector(quickNote))
+        add(file, "New Document", #selector(newDocument), "n", [.command, .control])
+        add(file, "Documents", #selector(showDocuments), "o", [.command, .control])
         add(file, "Show Scripts Folder", #selector(showScripts))
         add(file, "Import from Another Browser…", #selector(importFromBrowser))
         add(file, "Open Location", #selector(toggleAddressFocus), "l")
@@ -4449,7 +5236,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         add(view, "Type in Chat", #selector(focusChat), "j")
         add(view, "Talk to Chat", #selector(toggleVoice), "j", [.command, .shift])
         add(view, "Chats", #selector(showChats), "j", [.command, .control])
+        add(view, "Big Chat", #selector(toggleLargeChat), "j", [.command, .option])
         add(view, "Keyboard Mouse", #selector(keyboardMouse), "m", [.command, .option])
+        add(view, "Smaller Tabs", #selector(smallerTabs), "-", [.command, .control])
+        add(view, "Larger Tabs", #selector(largerTabs), "=", [.command, .control])
         add(view, "Show or Hide Toolbar", #selector(toggleToolbar), "m", [.command, .shift])
         add(view, "Enter Full Screen", #selector(toggleFullscreen), "f", [.command, .control])
         add(view, "Browser Stats", #selector(showPerformanceStats))
@@ -4459,6 +5249,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         add(view, "Reload Without Cache", #selector(reloadFromOrigin), "r", [.command, .option])
         add(view, "Stop", #selector(stopLoading), ".")
         add(view, "Reader Mode", #selector(toggleReader), "r", [.command, .shift])
+        add(view, "Edit as Document", #selector(editAsDocument), "e", [.command, .shift])
         add(view, "Show Downloads", #selector(toggleDownloads), "l", [.command, .option])
         add(view, "Picture in Picture", #selector(togglePictureInPicture), "p", [.command, .shift])
         add(view, "Translate Page or Show Original", #selector(toggleTranslation), "t", [.command, .option])
@@ -4532,10 +5323,12 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         music.addItem(.separator())
         add(music, "Next Speed", #selector(musicNextMode), "l", [.command, .control])
         add(music, "Show or Hide Player", #selector(toggleMusicPanel), "m", [.command, .control])
+        add(music, "Show or Hide Lyrics", #selector(toggleLyrics), "t", [.command, .control])
         music.addItem(.separator())
         add(music, "Background Listening", #selector(toggleBackgroundListening), "b", [.command, .control])
 
         let help = submenu("Help")
+        add(help, "Meet the Pigeon", #selector(meetPigeon))
         add(help, "Asha Tour", #selector(showTutorial))
         NSApp.helpMenu = help
 
@@ -4548,6 +5341,11 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
     }
 
     @objc private func showSettings() { browser?.showSettings() }
+    @objc private func meetPigeon() { showWelcome() }
+    @discardableResult
+    private func showWelcome() -> Bool {
+        AshaWelcome.shared.show(over: browser?.window) { [weak self] in self?.browser?.welcomed() }
+    }
     @objc private func showTutorial() { AshaTutorial.shared.show(over: browser?.window) }
     @objc private func newWindow() { openWindow(homeURL) }
     @objc private func newPrivateWindow() { openWindow(homeURL, isPrivate: true) }
@@ -4562,6 +5360,13 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
     @objc private func showScripts() { NSWorkspace.shared.open(AshaUserScripts.folder) }
     @objc private func openUserFolder() { AshaUserFolder.open() }
     @objc private func quickNote() { AshaQuickNote.shared.toggle() }
+    @objc private func newDocument() {
+        let file = AshaDocuments.create()
+        AshaDocuments.setDraft(file, true)
+        browser?.openInNewTab(file)
+    }
+    @objc private func showDocuments() { browser?.openInNewTab(AshaDocuments.index()) }
+    @objc private func editAsDocument() { browser?.editAsDocument() }
     @objc private func removeExtensions() {
         if #available(macOS 15.4, *) { MainActor.assumeIsolated { AshaExtensions.shared.removeAll() } }
     }
@@ -4685,6 +5490,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
     @objc private func musicMute() { browser?.musicMute() }
     @objc private func musicNextMode() { browser?.musicNextMode() }
     @objc private func toggleMusicPanel() { browser?.toggleMusicPanel() }
+    @objc private func toggleLyrics() { browser?.toggleLyrics() }
     @objc private func findInPage() { browser?.findInPage() }
     @objc private func findNext() { browser?.findStep(forward: true) }
     @objc private func findPrevious() { browser?.findStep(forward: false) }
@@ -4694,6 +5500,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
     @objc private func toggleChat() { browser?.toggleChat() }
     @objc private func toggleVoice() { browser?.toggleVoice() }
     @objc private func showChats() { browser?.showChats() }
+    @objc private func toggleLargeChat() { browser?.toggleLargeChat() }
+    @objc private func smallerTabs() { AshaTabSize.step(1) }
+    @objc private func largerTabs() { AshaTabSize.step(-1) }
     @objc private func keyboardMouse() { AshaKeyboardMouse.shared.toggle(in: NSApp.keyWindow ?? browser?.window) }
     @objc private func showDeveloperTools() { browser?.showDeveloperTools() }
     @objc private func focusChat() { browser?.focusChat() }

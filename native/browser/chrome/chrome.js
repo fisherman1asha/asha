@@ -239,6 +239,7 @@
       // The chat is drawn by Asha over the sidebar, so the list under it steps
       // aside whatever chrome.css says.
       if (next.sidebarWidth) document.documentElement.style.setProperty("--sidebar-width", `${next.sidebarWidth}px`);
+      for (const size of ["large", "compact", "icons"]) document.body.classList.toggle(`tabs-${size}`, next.tabSize === size);
       $("#chatToggle").hidden = !next.chat.available;
       document.body.classList.toggle("chat-open", next.chat.open);
       // Shared with the tabs, the chat takes the bottom of the sidebar instead.
@@ -311,6 +312,9 @@
   };
   address.addEventListener("focus", () => { edited = false; address.select(); });
   address.addEventListener("beforeinput", () => { edited = true; });
+  // The pigeon on the start page follows what is being typed.
+  address.addEventListener("input", () => post({ command: "typing", value: address.value }));
+  address.addEventListener("blur", () => { if (edited) post({ command: "typing", value: "" }); });
   address.addEventListener("mousedown", event => {
     if (edited && document.hasFocus()) return;
     event.preventDefault();

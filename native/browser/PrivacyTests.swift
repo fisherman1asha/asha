@@ -43,6 +43,7 @@ import WebKit
         precondition(standard.webKitProtections & (1 << 6) != 0 && standard.webKitProtections & (1 << 8) != 0 && standard.webKitProtections & (1 << 1) != 0, "fingerprinting, links, HTTPS first")
         precondition(standard.webKitProtections & (1 << 2) == 0, "never WebKit's HTTPS-only: it fails without asking")
         precondition(standard.webKitProtections & (1 << 9) == 0, "no script blocking: it stops CDN scripts")
+        precondition(!standard.trackingPrevention && strict.trackingPrevention && maximum.trackingPrevention, "Standard keeps people signed in")
         // Strict: LibreWolf's defaults that don't break sites.
         precondition(strict.resistFingerprinting && strict.clearDataOnQuit && strict.httpsOnly && !strict.searchSuggestions && !strict.dnsPrefetching && strict.keepHistory)
         precondition(!strict.blockWebRTC && !strict.blockThirdPartyScripts, "strict keeps calls")
@@ -114,11 +115,17 @@ import WebKit
         let plainHash = run(plain, drawing) as? String
 
         // Standard gets Safari's protections in the page: noisy canvas, the window as
-        // the screen, and tracking parameters filtered from the address.
-        let safari = view(.preset(.standard), seed: 1)
-        safari.load(URLRequest(url: URL(string: "http://127.0.0.1:8769/page.html?fbclid=abc&id=7")!))
+        // the screen. Asha cleans addresses itself; WebKit's own filter needs tracking prevention.
+        let tracked = URL(string: "http://127.0.0.1:8769/page.html?fbclid=abc&id=7")!
+        precondition(standard.stripTrackingParameters && AshaPrivacy.cleaned(tracked)?.query == "id=7")
+        var filtering = AshaPrivacySettings.preset(.standard); filtering.trackingPrevention = true
+        let filtered = view(filtering, seed: 1)
+        filtered.load(URLRequest(url: tracked))
         spin(2)
-        precondition(run(safari, "return location.search") as? String == "?id=7", "link tracking filtered: \(run(safari, "return location.search") ?? "nil")")
+        precondition(run(filtered, "return location.search") as? String == "?id=7", "link tracking filtered: \(run(filtered, "return location.search") ?? "nil")")
+        let safari = view(.preset(.standard), seed: 1)
+        safari.load(URLRequest(url: tracked))
+        spin(2)
         precondition(run(safari, "return screen.width + 'x' + screen.height") as? String == "800x600", "screen is the window")
         precondition((run(safari, drawing) as? String).map { $0 != plainHash } ?? false, "canvas is not the machine's own")
         precondition(run(safari, "return devicePixelRatio") as? Double == NSScreen.main?.backingScaleFactor ?? 2, "pixel ratio stays real")

@@ -60,6 +60,10 @@ final class AshaPasswordAutofill: NSObject, WKScriptMessageHandler {
             guard let password = Self.bounded(body["password"]) else { return }
             let account = Self.bounded(body["username"]) ?? lastAccount[origin] ?? ""
             pending[ObjectIdentifier(webView)] = Pending(origin: origin, account: account, password: password, time: Date())
+        case "newField":
+            guard isActive(webView), let rect = body["rect"] as? [NSNumber], rect.count == 4 else { return }
+            let zoom = webView.pageZoom
+            offerStrongPassword(in: webView, at: NSPoint(x: rect[0].doubleValue * zoom, y: (rect[1].doubleValue + rect[3].doubleValue) * zoom + 4), origin: origin)
         case "field":
             guard isActive(webView), let rect = body["rect"] as? [NSNumber], rect.count == 4 else { return }
             let zoom = webView.pageZoom
@@ -132,6 +136,52 @@ final class AshaPasswordAutofill: NSObject, WKScriptMessageHandler {
         }
     }
 
+    // MARK: New passwords
+
+    // Like Safari's: three groups of six letters and digits, about 71 bits,
+    // with at least one capital and one digit, which most sites ask for.
+    static func strongPassword() -> String {
+        let lower = Array("abcdefghijkmnopqrstuvwxyz"), upper = Array("ABCDEFGHJKLMNPQRSTUVWXYZ"), digits = Array("23456789")
+        let all = lower + upper + digits
+        func pick(_ set: [Character]) -> Character {
+            var byte: UInt32 = 0
+            _ = SecRandomCopyBytes(kSecRandomDefault, 4, &byte)
+            return set[Int(byte % UInt32(set.count))]
+        }
+        while true {
+            let chars = (0..<18).map { _ in pick(all) }
+            guard chars.contains(where: upper.contains), chars.contains(where: digits.contains), chars.contains(where: lower.contains) else { continue }
+            return stride(from: 0, to: 18, by: 6).map { String(chars[$0..<$0 + 6]) }.joined(separator: "-")
+        }
+    }
+
+    // On a sign-up or change-password field: one item, Return takes it.
+    func offerStrongPassword(in webView: WKWebView, at point: NSPoint, origin: AshaPasswordOrigin) {
+        let password = Self.strongPassword()
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let item = NSMenuItem(title: ashaText("Use Strong Password"), action: #selector(useStrongPassword(_:)), keyEquivalent: "")
+        if #available(macOS 14.4, *) { item.subtitle = password } else { item.title += " " + password }
+        item.target = self
+        item.representedObject = [webView, password] as [Any]
+        menu.addItem(item)
+        menu.addItem(.separator())
+        let manage = NSMenuItem(title: ashaText("Manage Passwords…"), action: #selector(manage), keyEquivalent: "")
+        manage.target = self
+        menu.addItem(manage)
+        menu.popUp(positioning: item, at: point, in: webView)
+    }
+
+    @objc private func useStrongPassword(_ sender: NSMenuItem) {
+        guard let pair = sender.representedObject as? [Any], let webView = pair[0] as? WKWebView, let password = pair[1] as? String else { return }
+        webView.callAsyncJavaScript("return window.ashaPasswordFillNew(password);", arguments: ["password": password], in: nil, in: Self.world) { [weak self, weak webView] result in
+            guard let self, let webView, case let .success(value) = result, let account = value as? String,
+                  let origin = webView.url.flatMap(AshaPasswordOrigin.init(url:)) else { return }
+            // Kept for the save question even if the form never reports itself.
+            self.pending[ObjectIdentifier(webView)] = Pending(origin: origin, account: account.isEmpty ? self.lastAccount[origin] ?? "" : account, password: password, time: Date())
+        }
+    }
+
     // MARK: Saving
 
     // Asked after the page moves on: a login that failed usually stays where it was.
@@ -193,7 +243,7 @@ final class AshaPasswordAutofill: NSObject, WKScriptMessageHandler {
         if (!event.isTrusted) return;
         if (event.target.closest?.('button, input[type=submit], input[type=button], [role=button], a')) report();
         const field = event.target;
-        if (field.tagName === 'INPUT' && (field.type === 'password' || isNameField(field)) && field.autocomplete !== 'new-password') {
+        if (field.tagName === 'INPUT' && (field.type === 'password' || isNameField(field)) && field.autocomplete !== 'new-password' && !offered.has(field) && !(field.type === 'password' && isNew(field))) {
           const rect = field.getBoundingClientRect();
           post({ event: 'field', rect: [rect.x, rect.y, rect.width, rect.height] });
         }
@@ -201,6 +251,43 @@ final class AshaPasswordAutofill: NSObject, WKScriptMessageHandler {
       document.addEventListener('keydown', event => {
         if (event.isTrusted && event.key === 'Enter' && event.target.tagName === 'INPUT') report();
       }, true);
+      // A field for a new password: marked so, named so, or one of two or more
+      // password fields in a form that doesn't ask for the current one.
+      const newFields = field => {
+        const scope = field.form || document;
+        let fields = passwordFields(scope).filter(f => f.autocomplete !== 'current-password');
+        const marked = fields.filter(f => /new-password/.test(f.autocomplete));
+        if (marked.length) return marked;
+        if (passwordFields(scope).length === 3 && fields.length === 3) fields = fields.slice(1);
+        return fields;
+      };
+      const isNew = field => {
+        if (field.tagName !== 'INPUT' || field.type !== 'password' || field.value) return false;
+        if (/new-password/.test(field.autocomplete)) return true;
+        if (field.autocomplete === 'current-password') return false;
+        const hint = `${field.name} ${field.id} ${field.getAttribute('aria-label') || ''} ${field.placeholder}`.toLowerCase();
+        if (/new|confirm|repeat|again|signup|sign-up|register|create|нов|повтор|подтверд|придума/.test(hint)) return true;
+        return passwordFields(field.form || document).length >= 2 && newFields(field).includes(field);
+      };
+      const offered = new WeakSet();
+      document.addEventListener('focusin', event => {
+        const field = event.target;
+        if (!event.isTrusted || offered.has(field) || !isNew(field)) return;
+        // After a tick, so a field the site focused on its own and Asha took back is skipped.
+        setTimeout(() => {
+          if (document.activeElement !== field || !document.hasFocus()) return;
+          offered.add(field);
+          const rect = field.getBoundingClientRect();
+          post({ event: 'newField', rect: [rect.x, rect.y, rect.width, rect.height] });
+        }, 0);
+      }, true);
+      window.ashaPasswordFillNew = password => {
+        const field = document.activeElement?.tagName === 'INPUT' && document.activeElement.type === 'password' ? document.activeElement : null;
+        const fields = field ? newFields(field) : [];
+        if (field && !fields.includes(field)) fields.push(field);
+        fields.forEach(f => setValue(f, password));
+        return nameFieldFor(fields[0] || null)?.value || '';
+      };
       const setValue = (field, value) => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, value);
         field.dispatchEvent(new Event('input', { bubbles: true }));

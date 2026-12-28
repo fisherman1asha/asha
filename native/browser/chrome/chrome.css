@@ -13,7 +13,7 @@
     metrics   --titlebar-offset --chrome-inset
     icons     --i-<name> and --i-<name>-size
   and these attributes on <html>:
-    data-theme="nature|minimalist|fisherman|hacker|midnight|ocean|rose|graphite|sunset|gamer"
+    data-theme="nature|minimalist|fisherman|hacker|midnight|ocean|rose|graphite|sunset|riviera|gamer"
     data-appearance="light|dark"
 
   The native window keeps the blur, the toolbar and sidebar glass, the traffic
@@ -298,6 +298,19 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; b
 }
 
 .tab-select { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 11px; }
+
+/* Smaller tabs: one line, or icons in rows as wide as the sidebar allows. */
+.tabs-compact .tab { height: 32px; }
+.tabs-compact .tab-icon, .tabs-compact .tab-favicon { top: 7px; }
+.tabs-compact .tab-title { top: 8px; }
+.tabs-compact .tab-detail { display: none; }
+.tabs-compact .tab-close { top: 5px; }
+.tabs-icons .tabs { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 4px; }
+.tabs-icons .tab-folder { flex: 0 0 100%; margin-bottom: 0; }
+.tabs-icons .tab { width: 40px; height: 40px; margin: 0; border-radius: 10px; }
+.tabs-icons .tab.is-nested { margin-left: 0; }
+.tabs-icons .tab-icon, .tabs-icons .tab-favicon { top: 10px; left: 10px; width: 20px; height: 20px; }
+.tabs-icons .tab-title, .tabs-icons .tab-detail, .tabs-icons .tab-close { display: none; }
 
 .tab-icon, .tab-favicon {
   position: absolute;

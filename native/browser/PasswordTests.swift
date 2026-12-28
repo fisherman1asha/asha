@@ -27,7 +27,8 @@ private final class Recorder: NSObject, WKScriptMessageHandler {
         testKeychainRoundTrip()
         testPageScript()
         testFillNeedsAuthentication()
-        print("Passwords: origins, offers, Keychain, capture, fill and isolation OK")
+        testStrongPassword()
+        print("Passwords: origins, offers, Keychain, capture, fill, isolation and strong passwords OK")
         exit(0)
     }
 
@@ -149,5 +150,49 @@ private final class Recorder: NSObject, WKScriptMessageHandler {
         _ = page("document.getElementById('p').click(); 1")
         spin(0.3)
         precondition(!recorder.messages.contains { $0["event"] as? String == "field" })
+    }
+
+    static func testStrongPassword() {
+        var seen = Set<String>()
+        for _ in 0..<200 {
+            let word = AshaPasswordAutofill.strongPassword()
+            let groups = word.split(separator: "-")
+            precondition(word.count == 20 && groups.count == 3 && groups.allSatisfy { $0.count == 6 })
+            precondition(word.contains(where: \.isUppercase) && word.contains(where: \.isLowercase) && word.contains(where: \.isNumber))
+            seen.insert(word)
+        }
+        precondition(seen.count == 200)
+
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let recorder = Recorder()
+        let world = AshaPasswordAutofill.world
+        configuration.userContentController.addUserScript(WKUserScript(source: AshaPasswordAutofill.pageScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: world))
+        configuration.userContentController.add(recorder, contentWorld: world, name: "ashaPasswords")
+        let view = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: configuration)
+        view.loadHTMLString("""
+        <!doctype html><form><input id=u type=email value="me@example.com"><input id=a type=password name=password>
+        <input id=b type=password name=confirm></form>
+        """, baseURL: URL(string: "https://example.com/"))
+        spin(1.5)
+        func page(_ script: String) -> Any? {
+            var output: Any?, finished = false
+            view.evaluateJavaScript(script) { value, _ in output = value; finished = true }
+            while !finished { spin(0.02) }
+            return output
+        }
+        // A site focusing the field itself never brings up the offer.
+        _ = page("document.getElementById('a').focus(); 1")
+        spin(0.3)
+        precondition(!recorder.messages.contains { $0["event"] as? String == "newField" })
+        var account: String?, finished = false
+        view.callAsyncJavaScript("return window.ashaPasswordFillNew('Abcdef-ghijk2-mnopqr');", arguments: [:], in: nil, in: world) { result in
+            if case let .success(value) = result { account = value as? String }
+            finished = true
+        }
+        while !finished { spin(0.02) }
+        precondition(account == "me@example.com")
+        precondition(page("document.getElementById('a').value") as? String == "Abcdef-ghijk2-mnopqr")
+        precondition(page("document.getElementById('b').value") as? String == "Abcdef-ghijk2-mnopqr")
     }
 }

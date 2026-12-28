@@ -173,6 +173,9 @@ enum AshaChatParser {
         case "player": return ashaText("Using the player")
         case "chrome_css": return ashaText("Changing the interface")
         case "run_javascript": return ashaText("Running a script")
+        case "document": return ashaText("Working on the document")
+        case "tabs": return ashaText("Arranging tabs")
+        case "selection": return ashaText("Reading the selection")
         default: return tool
         }
     }
@@ -181,14 +184,23 @@ enum AshaChatParser {
 // The agent's instructions, the same for both backends.
 func ashaChatInstructions(tab: String?) -> String {
     var text = """
-    You are the assistant in the sidebar of Asha, the user's web browser. Use the asha tools to see and use the user's tabs: read_page before you click or type, and read again after the page changes. Answer briefly, in the language the user writes in, as plain text without Markdown headings or tables. Before buying anything, sending a message or email, posting, deleting, or entering payment details or passwords, stop and ask the user in the chat to confirm, and wait for their answer.
+    Use the asha tools to see and use the user's tabs: read_page before you click or type, and read again after the page changes. Answer briefly, in the language the user writes in, as plain text without Markdown headings or tables. Before buying anything, sending a message or email, posting, deleting, or entering payment details or passwords, stop and ask the user in the chat to confirm, and wait for their answer.
     """
+    text = (AshaPigeon.isOn ? AshaPigeon.persona : "You are the assistant in the sidebar of Asha, the user's web browser. ") + text
     text += " Write the way the user writes: their language, length and tone. When you learn something lasting about them, such as how they like answers, what they care about or what they're working on, keep it with remember; don't announce it."
     if AshaAgentServer.fullControl {
         text += " The user gave you full control: besides Asha's own tools you may read and change their files and run commands in the terminal, from their home folder, to build what they ask for. Say what you change; ask before deleting files or anything that can't be undone."
     }
     let notes = AshaChatNotes.read()
-    if !notes.isEmpty { text += "\n\nWhat you remember about the user from earlier chats:\n" + notes }
+    if !notes.isEmpty {
+        text += "\n\nWhat you remember about the user from earlier chats (their Memory.md, which they can edit):\n" + notes
+        text += "\nWhen something there fits the moment, such as the time, the day or what they're doing, offer it in one short line, once, without pushing."
+    }
+    let now = DateFormatter()
+    now.dateFormat = "EEEE d MMMM yyyy, HH:mm"
+    now.locale = Locale(identifier: "en_US")
+    text += "\nIt is \(now.string(from: Date())) for the user."
+    text += " The user writes documents in Asha, HTML pages in the User Folder's Documents: when they ask about or for a document, or the tab in front is one, use the document tool, which changes it in place. When they mean what they selected, such as this, that or the selected text, read it with the selection tool. The tabs tool moves tabs, switches between them and makes and fills tab folders."
     if let tab { text += "\nThe tab in front is \(tab)." }
     return text
 }

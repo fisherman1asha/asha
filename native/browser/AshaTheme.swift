@@ -52,7 +52,7 @@ extension NSColor {
 }
 
 enum AshaTheme: String, CaseIterable {
-    case nature, minimalist, fisherman, hacker, midnight, ocean, rose, graphite, sunset, gamer
+    case nature, minimalist, fisherman, hacker, midnight, ocean, rose, graphite, sunset, riviera, gamer
     var title: String {
         switch self {
         case .nature: return "Nature 🌿"
@@ -64,6 +64,7 @@ enum AshaTheme: String, CaseIterable {
         case .rose: return "Rose 🌸"
         case .graphite: return "Graphite 🪨"
         case .sunset: return "Sunset 🌅"
+        case .riviera: return "Riviera 🛥️"
         case .gamer: return "Gamer 🎮"
         }
     }
@@ -78,10 +79,11 @@ enum AshaTheme: String, CaseIterable {
         case .rose: return "Feel inspired."
         case .graphite: return "Pure precision."
         case .sunset: return "Create freely."
+        case .riviera: return "Old money. New house."
         case .gamer: return "Your neon. Your game."
         }
     }
-    var isLight: Bool { [.nature, .minimalist, .ocean, .rose, .sunset].contains(self) }
+    var isLight: Bool { [.nature, .minimalist, .ocean, .rose, .sunset, .riviera].contains(self) }
     var isDark: Bool { !isLight }
     var glassTint: NSColor {
         let p = palette
@@ -100,6 +102,8 @@ enum AshaTheme: String, CaseIterable {
         case .rose: colors = (0xF9E8EE, 0xF0D3DF, 0x82415C, 0x9F5470, 0xB9688A)
         case .graphite: colors = (0x26292D, 0x34383E, 0xE2E3E5, 0xB3BAC3, 0x98A2AF)
         case .sunset: colors = (0xFFF0DF, 0xFFE0BF, 0x8D4826, 0xA45A32, 0xD3763E)
+        // Côte d'Azur: linen, champagne sand, navy blazer, Riviera sea, yacht-brass gold.
+        case .riviera: colors = (0xF7F1E3, 0xEADFC8, 0x0E2A47, 0x2F6E8E, 0xA67C2E)
         case .gamer: colors = (0x070A12, 0x111827, 0xE4EEFF, 0xA8B7D1, neon)
         }
         let accent = NSColor(ashaHex: colors.4)
@@ -265,6 +269,8 @@ final class AshaSettingsWindow: NSWindowController {
     private let neon = NSColorWell()
     private let neonLabel = NSTextField(labelWithString: "")
     private let sidebarSwitch = NSSwitch()
+    private let addressSidebarSwitch = NSSwitch()
+    private let windowButtonsSwitch = NSSwitch()
     private let insetStepper = NSStepper()
     private let insetLabel = NSTextField(labelWithString: "")
     private let restoreSwitch = NSSwitch()
@@ -284,6 +290,8 @@ final class AshaSettingsWindow: NSWindowController {
     private let webViewSwitch = NSSwitch()
     private let followSwitch = NSSwitch()
     private let downloadsSwitch = NSSwitch()
+    private let wakeSwitch = NSSwitch()
+    private let phoneSwitch = NSSwitch()
     private let agentSwitch = NSSwitch()
     private let enginePicker = NSPopUpButton(frame: .zero, pullsDown: false)
     private let opacitySlider = NSSlider(value: 1, minValue: AshaThemeStore.pageOpacityRange.lowerBound, maxValue: AshaThemeStore.pageOpacityRange.upperBound, target: nil, action: nil)
@@ -403,8 +411,21 @@ final class AshaSettingsWindow: NSWindowController {
         sidebarSwitch.target = self; sidebarSwitch.action = #selector(changeSidebar(_:))
         sidebarSwitch.setAccessibilityLabel(ashaText("Show Tab Sidebar"))
         stack.addArrangedSubview(settingRow(ashaText("Show Tab Sidebar"), controls: [sidebarSwitch]))
+        addressSidebarSwitch.target = self; addressSidebarSwitch.action = #selector(changeAddressSidebar(_:))
+        addressSidebarSwitch.setAccessibilityLabel(ashaText("Address in the Sidebar"))
+        stack.addArrangedSubview(settingRow(ashaText("Address in the Sidebar"), detail: ashaText("The address shows at the top of the sidebar as steps, one per line, and each step opens its level. Command-L or a click beside the steps opens the field for typing, and Command-E hides the sidebar together with the bar."), controls: [addressSidebarSwitch]))
+        windowButtonsSwitch.target = self; windowButtonsSwitch.action = #selector(changeWindowButtons(_:))
+        windowButtonsSwitch.setAccessibilityLabel(ashaText("Window Buttons on Hover"))
+        stack.addArrangedSubview(settingRow(ashaText("Window Buttons on Hover"), detail: ashaText("Close, minimize and full screen stay hidden until the pointer is over their corner."), controls: [windowButtonsSwitch]))
+        NotificationCenter.default.addObserver(self, selector: #selector(interfaceFlagsChanged), name: AshaFlags.changed, object: nil)
         downloadsSwitch.target = self; downloadsSwitch.action = #selector(changeDownloads(_:))
         downloadsSwitch.setAccessibilityLabel(ashaText("Save Downloads to the User Folder"))
+        wakeSwitch.target = self; wakeSwitch.action = #selector(changeWake(_:))
+        wakeSwitch.setAccessibilityLabel(ashaText("Listen for “Asha”"))
+        stack.addArrangedSubview(settingRow(ashaText("Listen for “Asha”"), detail: ashaText("Say “Asha” to start voice mode without a key. The microphone stays on while Asha is open; recognition runs on this Mac and nothing is sent anywhere until you speak to the chat."), controls: [wakeSwitch]))
+        phoneSwitch.target = self; phoneSwitch.action = #selector(changePhone(_:))
+        phoneSwitch.setAccessibilityLabel(ashaText("Sync with iPhone"))
+        stack.addArrangedSubview(settingRow(ashaText("Sync with iPhone"), detail: ashaText("Chats, notes, documents and memory move to iCloud Drive › Asha, and Asha for iPhone opens that folder. Messages you write on the iPhone are answered by the chat on this Mac while Asha is open. Nothing goes through other servers."), controls: [phoneSwitch]))
         let userFolder = NSButton(title: ashaText("Open User Folder"), target: self, action: #selector(openUserFolder))
         stack.addArrangedSubview(settingRow(ashaText("Save Downloads to the User Folder"), detail: ashaText("Files land in ~/Asha/Downloads, where the chat can read them at once. Move them anywhere from there, or ask the chat to."), controls: [userFolder, downloadsSwitch]))
         insetStepper.minValue = 4; insetStepper.maxValue = 14; insetStepper.increment = 1
@@ -639,6 +660,16 @@ final class AshaSettingsWindow: NSWindowController {
     @objc private func changeFollow(_ sender: NSSwitch) { AshaThemeStore.shared.setFollowsSystem(sender.state == .on) }
     @objc private func changeDownloads(_ sender: NSSwitch) { AshaUserFolder.keepsDownloads = sender.state == .on }
     @objc private func openUserFolder() { AshaUserFolder.open() }
+    @objc private func changeWake(_ sender: NSSwitch) { AshaWakeWord.isEnabled = sender.state == .on }
+    @objc private func changePhone(_ sender: NSSwitch) {
+        let problem = sender.state == .on ? AshaPhoneSync.turnOn() : AshaPhoneSync.turnOff()
+        sender.state = AshaPhoneSync.isOn ? .on : .off
+        guard let problem else { return }
+        let alert = NSAlert()
+        alert.messageText = ashaText("Sync with iPhone")
+        alert.informativeText = problem
+        if let window { alert.beginSheetModal(for: window) } else { alert.runModal() }
+    }
 
     @objc private func showGeneral() { show(.general) }
     @objc private func showThemes() { show(.themes) }
@@ -703,7 +734,8 @@ final class AshaSettingsWindow: NSWindowController {
             details.addArrangedSubview(settingRow(title, detail: detail, controls: [control]))
         }
         section(ashaText("Tracking"))
-        toggle(ashaText("Safari Tracking Protection"), ashaText("Safari's own protections: Intelligent Tracking Prevention, fingerprinting protection and removing tracking from links."), \.safariProtections)
+        toggle(ashaText("Safari Tracking Protection"), ashaText("Safari's own fingerprinting protection."), \.safariProtections)
+        toggle(ashaText("Intelligent Tracking Prevention"), ashaText("Also limits how long sites remember you: many sign you out after 7 days."), \.trackingPrevention)
         toggle(ashaText("Block Third-Party Cookies"), ashaText("Sites in ads and widgets don't get their cookies on other sites' pages."), \.blockThirdPartyCookies)
         toggle(ashaText("Remove Tracking Parameters from Addresses"), ashaText("Removes utm, fbclid, gclid and similar parameters before a page opens."), \.stripTrackingParameters)
         toggle(ashaText("Send Do-Not-Track Signal"), ashaText("Tells sites about Global Privacy Control. Through the page only: WebKit doesn't allow adding the request header."), \.sendGlobalPrivacyControl)
@@ -750,6 +782,9 @@ final class AshaSettingsWindow: NSWindowController {
     }
     @objc private func choose(_ sender: ThemeCard) { AshaThemeStore.shared.select(sender.theme) }
     @objc private func changeNeon(_ sender: NSColorWell) { AshaThemeStore.shared.setNeon(sender.color) }
+    @objc private func changeAddressSidebar(_ sender: NSSwitch) { AshaFlags.shared.set(AshaFlags.addressInSidebar, to: sender.state == .on) }
+    @objc private func changeWindowButtons(_ sender: NSSwitch) { AshaFlags.shared.set(AshaFlags.hideWindowButtons, to: sender.state == .on) }
+    @objc private func interfaceFlagsChanged() { refresh() }
     @objc private func changeSidebar(_ sender: NSSwitch) { actions.setSidebarVisible(sender.state == .on) }
     @objc private func changeInset(_ sender: NSStepper) { actions.setInset(CGFloat(sender.integerValue)); refresh() }
     @objc private func resetInset() { actions.resetInset(); refresh() }
@@ -1026,8 +1061,8 @@ final class AshaSettingsWindow: NSWindowController {
         levelPicker.selectedSegment = [AshaPrivacyLevel.standard, .strict, .maximum].firstIndex(of: privacy.level) ?? -1
         levelNote.stringValue = {
             switch privacy.level {
-            case .standard: return ashaText("Safari-level protection out of the box: ads and trackers blocked, third-party cookies off, Intelligent Tracking Prevention, fingerprinting protection, clean links and HTTPS first. Sites work as usual and you stay signed in.")
-            case .strict: return ashaText("LibreWolf-level: everything in Standard, plus extra fingerprinting protection, HTTPS only (it asks before an insecure site), no search suggestions or link preloading, and cookies and site data deleted when you quit. Sites keep working; you sign in again after quitting.")
+            case .standard: return ashaText("Safari-level protection out of the box: ads and trackers blocked, third-party cookies off, fingerprinting protection, clean links and HTTPS first. Sites work as usual and you stay signed in.")
+            case .strict: return ashaText("LibreWolf-level: everything in Standard, plus Intelligent Tracking Prevention, extra fingerprinting protection, HTTPS only (it asks before an insecure site), no search suggestions or link preloading, and cookies and site data deleted when you quit. Sites keep working; you sign in again after quitting.")
             case .maximum: return ashaText("Everything in Strict, no history, and calls are off: WebRTC is gone and sites can't ask for the camera or microphone. Pages keep working; video calls in the browser don't.")
             case .custom: return ashaText("Custom settings. Choose a level to go back to a preset.")
             }
@@ -1042,8 +1077,12 @@ final class AshaSettingsWindow: NSWindowController {
         neon.color = NSColor(ashaHex: store.neonRGB)
         neonLabel.stringValue = String(format: "#%06X", store.neonRGB)
         sidebarSwitch.state = actions.sidebarVisible() ? .on : .off
+        addressSidebarSwitch.state = AshaFlags.shared.isEnabled(AshaFlags.addressInSidebar) ? .on : .off
+        windowButtonsSwitch.state = AshaFlags.shared.isEnabled(AshaFlags.hideWindowButtons) ? .on : .off
         followSwitch.state = AshaThemeStore.shared.followsSystem ? .on : .off
         downloadsSwitch.state = AshaUserFolder.keepsDownloads ? .on : .off
+        wakeSwitch.state = AshaWakeWord.isEnabled ? .on : .off
+        phoneSwitch.state = AshaPhoneSync.isOn ? .on : .off
         languagePicker.selectItem(at: AshaLanguage.allCases.firstIndex(of: AshaLanguage.saved) ?? 0)
         translateTarget.selectItem(at: AshaTranslationText.targets.firstIndex { $0.code == AshaTranslationText.target } ?? 0)
         fastFullscreenSwitch.state = AshaFastFullscreen.isEnabled ? .on : .off
