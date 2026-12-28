@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Первый запуск Asha</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#fff;--ink:#0b0b0c;--dim:#8a8a90}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);color-scheme:light;font:17px/1.6 ui-monospace,"SF Mono",Menlo,Consolas,monospace;-webkit-font-smoothing:antialiased}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#boot{position:fixed;inset:0;display:grid;place-items:center;font-size:clamp(44px,13vw,92px);font-weight:600;letter-spacing:-.04em;pointer-events:none}
+#boot span{white-space:pre}
+.caret{display:inline-block;width:.56em;height:1.05em;background:var(--ink);vertical-align:-.18em;margin-left:.06em;animation:blink 1.06s steps(1) infinite}
+.busy .caret{animation:none}
+@keyframes blink{50%{opacity:0}}
+#term{position:fixed;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;opacity:0;transition:opacity .4s;pointer-events:none;-webkit-mask:linear-gradient(transparent,#000 22%);mask:linear-gradient(transparent,#000 22%)}
+#term.on{opacity:1;pointer-events:auto}
+#log>*{min-height:1.6em;overflow-wrap:anywhere}
+.you{color:var(--dim)}.you::before{content:"> "}
+.opts{display:flex;flex-wrap:wrap;gap:4px 6px;padding:4px 0}
+.opts button{font:inherit;color:inherit;background:none;border:0;border-radius:8px;padding:8px 12px;min-height:44px;cursor:pointer;text-align:left}
+.opts button.sel{background:var(--ink);color:var(--bg)}
+.opts button:focus-visible,#skip:focus-visible,#again:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+kbd{font:inherit;display:inline-block;min-width:5ch;color:var(--dim)}
+#line{position:relative;min-height:1.6em;white-space:pre-wrap;overflow-wrap:anywhere}
+#line input{position:absolute;inset:0;width:100%;opacity:0;font-size:17px;border:0}
+#line[hidden]{display:none}
+#skip{position:fixed;right:18px;top:14px;font:inherit;font-size:14px;color:var(--dim);background:none;border:0;min-height:44px;padding:0 8px;cursor:pointer;transition:opacity .4s}
+#bar{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,88vw);height:56px;border:2px solid var(--ink);border-radius:28px;display:flex;align-items:center;padding:0 22px;opacity:0;pointer-events:none;transition:opacity .35s;white-space:nowrap;overflow:hidden;font-family:inherit}
+#bar.on{opacity:1}
+#bar i{font-style:normal;color:var(--dim);overflow:hidden;text-overflow:ellipsis}
+#bar .caret{width:2px;margin:0 6px 0 0;vertical-align:middle;height:1.3em;flex:none}
+#home{position:fixed;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:0 20px;opacity:0;pointer-events:none;transition:opacity .4s}
+#home.on{opacity:1;pointer-events:auto}
+#home label{position:relative;font-size:clamp(17px,2.6vh,22px);min-height:48px;max-width:100%;display:flex;align-items:center;cursor:text}
+#home label span{white-space:pre;overflow:hidden;text-overflow:ellipsis;direction:ltr}#home label span.dim{color:var(--dim)}
+#home input{position:absolute;inset:0;width:100%;opacity:0;font-size:17px;border:0}
+#home small{font-size:14px;color:var(--dim);min-height:1.6em}
+#rep{width:min(680px,100%);margin-top:6px;font-size:15px;text-align:left}
+#rep p{font-size:14px;color:var(--dim);text-align:center}
+#rep button{font:inherit;color:inherit;background:none;border:0;border-radius:8px;display:flex;gap:1ch;width:100%;padding:7px 10px;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+#rep button::before{content:"\2192";color:var(--dim);flex:none}#rep button:hover{background:color-mix(in srgb,var(--ink) 7%,transparent)}#rep button:focus-visible{outline:2px solid var(--ink)}
+#rep button.ask{justify-content:center;color:var(--dim);font-size:14px;min-height:44px;align-items:center}#rep button.ask::before{content:none}
+@media(max-width:600px){#rep button{min-height:44px;align-items:center}}
+#again{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);font:inherit;font-size:15px;background:none;border:0;color:var(--ink);min-height:44px;padding:0 14px;cursor:pointer;text-decoration:underline;text-underline-offset:4px}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(max-height:480px),(max-width:360px){html,body{font-size:15px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<canvas id="c" aria-hidden="true"></canvas>
+<div id="boot" aria-hidden="true"><div><span id="word"></span><b class="caret"></b></div></div>
+<div id="term"><div id="log" role="log" aria-live="polite"></div><div id="line" hidden><span id="echo"></span><b class="caret"></b><input id="in" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></div></div>
+<button id="skip"></button>
+<div id="bar"><b class="caret"></b><i id="where"></i></div>
+<div id="home"><label><b class="caret" id="hc"></b><span id="typed"></span><span id="ghost" class="dim"></span><input id="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"></label><small id="hint"></small><div id="rep"></div></div>
+<button id="again" hidden>ещё раз</button>
+<script>
+{
+// Inside Asha the browser fills this in; on its own the page plays with samples.
+const host = self.webkit?.messageHandlers?.asha, setup = self.ASHA || { language: location.hash === "#en" ? "en" : "ru", sources: ["Chrome", "Firefox", "Safari"], engines: [] };
+const tell = (type, value) => host?.postMessage({ type, value });
+const $ = id => document.getElementById(id), still = matchMedia("(prefers-reduced-motion:reduce)").matches;
+const T = {
+  ru: { skip: "пропустить", hi: "привет. я голубь.", lives: "живу в этом браузере. аренду не плачу.", duck: "поиск тут не гугл, а duckduckgo.", away: t => `доклад, ${t}`, quiet: t => `проверил в ${t}. тихо.`, watch: "за чем присмотреть?", sample: "пример доклада", samples: ["на github ответили на твой вопрос", "билеты киев — париж подешевели: 89 € → 71 €", "гугл не звонил"], name: "как тебя зовут?", look: n => `${n}. смотри, из чего я теперь сделан.`,
+    engine: "на чём летаем?", webkit: "webkit, легче для мака", blink: "chromium, как у всех",
+    from: "откуда забрать закладки?", none: "ниоткуда", empty: "чистый лист. уважаю.", got: (b, h, s) => `${s}: закладок ${b}, страниц истории ${h}. съел.`, demo: "демо: ничего не читаю, цифры выдуманы.",
+    no: s => `macos не пускает меня в ${s}. позже: файл → импорт из другого браузера.`, zero: s => `в ${s} пусто. даже крошек нет.`, eat: s => `клюю ${s}…`,
+    stay: "мне остаться?", yes: "да", yes2: "конечно да", leave: "нет", stays: "правильно.", leaves: "ладно. но я запомнил. вернуть меня можно в browser://flags.",
+    keys: [["⌘L", "адрес"], ["⌘K", "все команды"], ["⇧⌘R", "читать без мусора"]], done: "готово. гугл не в курсе.", go: "лети", where: n => n ? `куда летим, ${n}?` : "куда летим?",
+    home: "печатай что угодно, голубь соберётся из твоих слов", opened: "в настоящей Asha тут откроется сайт",
+    google: "не знаю такого.", sudo: "ты и так тут главный.", coo: "курлык.", what: "не понял. выбери из списка." },
+  en: { skip: "skip", hi: "hi. i'm the pigeon.", lives: "i live in this browser. rent-free.", duck: "search here is duckduckgo, not google.", away: t => `report, ${t}`, quiet: t => `checked at ${t}. all quiet.`, watch: "what should i watch?", sample: "a sample report", samples: ["github: someone answered your question", "kyiv — paris tickets got cheaper: 89 € → 71 €", "google didn't call"], name: "what's your name?", look: n => `${n}. look what i'm made of now.`,
+    engine: "what do we fly on?", webkit: "webkit, lighter on a mac", blink: "chromium, like everyone",
+    from: "where are your bookmarks?", none: "nowhere", empty: "a clean slate. respect.", got: (b, h, s) => `${s}: ${b} bookmarks, ${h} pages of history. eaten.`, demo: "demo: nothing is read, the numbers are made up.",
+    no: s => `macos won't let me into ${s}. later: file → import from another browser.`, zero: s => `${s} is empty. not even crumbs.`, eat: s => `pecking at ${s}…`,
+    stay: "should i stay?", yes: "yes", yes2: "obviously yes", leave: "no", stays: "correct.", leaves: "fine. i'll remember this. browser://flags brings me back.",
+    keys: [["⌘L", "address"], ["⌘K", "every command"], ["⇧⌘R", "read without the junk"]], done: "done. google doesn't know.", go: "fly", where: n => n ? `where to, ${n}?` : "where to?",
+    home: "type anything, the pigeon rebuilds itself from your words", opened: "in the real Asha a site opens here",
+    google: "never heard of it.", sudo: "you're already in charge here.", coo: "coo.", what: "didn't get that. pick one from the list." }
+};
+let L = T[setup.language] || T.en; let run = 0, name = "", ended = false;
+const sleep = ms => new Promise(r => setTimeout(r, still ? Math.min(ms, 60) : ms));
+
+const tone = c => { for (const k in c) document.documentElement.style.setProperty("--" + k, c[k]); }; tone(setup.colors || {});
+const inkOf = () => getComputedStyle(document.documentElement).getPropertyValue("--ink").trim();
+// ---- the pigeon, made of letters
+const cv = $("c"), g = cv.getContext("2d"), svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g><g><path d="M 32.6 65 L 19 72 L 11 81 L 7 104 L 49.3 104 L 49.3 98 Z" fill="#0B0B0C"/><path d="M 67.4 65 L 81 72 L 89 81 L 93 104 L 50.7 104 L 50.7 98 Z" fill="#0B0B0C"/><path d="M 33 67 L 25 76 L 31 79.5 L 27.5 83.5 L 47 103" fill="none" stroke="#FFFFFF" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M 67 67 L 75 76 L 69 79.5 L 72.5 83.5 L 53 103" fill="none" stroke="#FFFFFF" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M 18.5 86 L 19.5 101" fill="none" stroke="#FFFFFF" stroke-width="0.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M 81.5 86 L 80.5 101" fill="none" stroke="#FFFFFF" stroke-width="0.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M 47 73.5 L 53 73.5 L 51.8 78 L 54.4 91 L 50 97 L 45.6 91 L 48.2 78 Z" fill="#0B0B0C"/><g transform="translate(0 0) rotate(0 50 62)"><path d="M 33.5 66 L 36.5 50 L 37.5 37 L 36 26 L 41 16.5 L 50 12.5 L 59.5 14.5 L 66 21 L 68.5 28 L 67 36 L 61.5 43 L 62.5 53 L 67 66 L 50 74 Z" fill="#FFFFFF" stroke="#0B0B0C" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/><path d="M 41 16.5 L 46.5 21 L 36 26 M 46.5 21 L 59.5 14.5 M 46.5 21 L 50 24" fill="none" stroke="#0B0B0C" stroke-width="0.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M 38.6 39 L 48.4 37.5 L 37.9 49.6 Z M 50.4 37.8 L 60 43.4 L 55.4 50.6 Z M 37.3 52.2 L 45.4 52.2 L 35.4 63.4 Z M 47 53 L 48.8 71 L 36.4 65.4 Z M 48.6 52.6 L 56.6 52.6 L 51 70 Z M 58.6 52.6 L 61.2 53.6 L 57.6 68.6 L 53 71 Z M 62.4 56 L 65.4 65 L 59.4 67.8 Z" fill="#0B0B0C"/><g transform="rotate(0 67 34)"><path d="M 66.8 35 L 77.4 35.6 L 72 38.4 L 66 37.6 Z" fill="#0B0B0C"/></g><path d="M 67.8 26.5 L 74 28.4 L 84.5 35.2 L 78 34.4 L 66.6 33.8 Z" fill="#0B0B0C" stroke="#FFFFFF" stroke-width="0.9" stroke-linejoin="round" stroke-linecap="round"/><path d="M 68.4 26 L 74.4 27.6 L 72.4 31 L 68 30 Z" fill="#FFFFFF" stroke="#0B0B0C" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><g transform="translate(0.0 0)"><path d="M 49 24.2 L 37.6 27.4" fill="none" stroke="#FFFFFF" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/><path d="M 49 24.2 L 37.6 27.4" fill="none" stroke="#0B0B0C" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M 48.5 22.6 L 69 22.6 L 67.6 31 L 62 35.4 L 53.6 33.6 L 50 27 Z" fill="#0B0B0C" stroke="#FFFFFF" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/><path d="M 48.5 22.6 L 69 22.6 L 67.6 31 L 62 35.4 L 53.6 33.6 L 50 27 Z" fill="#0B0B0C"/><clipPath id="l1"><path d="M 48.5 22.6 L 69 22.6 L 67.6 31 L 62 35.4 L 53.6 33.6 L 50 27 Z"/></clipPath><g clip-path="url(#l1)"><path d="M 55 34 L 60.5 23" fill="none" stroke="#FFFFFF" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" transform="translate(0 0)"/></g></g></g><path d="M 33.6 65.4 L 45.6 73 L 39.8 81.5 Z" fill="#FFFFFF" stroke="#0B0B0C" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M 66.4 65.4 L 54.4 73 L 60.2 81.5 Z" fill="#FFFFFF" stroke="#0B0B0C" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M 72 88 L 74 85.6 L 80 85.6 L 82 88 L 77 94 Z" fill="#FFFFFF"/><path d="M 72 88 L 82 88 M 75.4 88 L 77 94 L 78.6 88" fill="none" stroke="#0B0B0C" stroke-width="0.7" stroke-linejoin="round" stroke-linecap="round"/></g></g></svg>
+`;
+const lens = new Path2D("M 48.5 22.6 L 69 22.6 L 67.6 31 L 62 35.4 L 53.6 33.6 L 50 27 Z"), beak = new Path2D("M 64 34.6 L 79 34.6 L 73 39.5 L 64 39 Z");
+let W, H, D, dots = [], cells = [], box = { x: 0, y: 0, s: 0 }, sprites = new Map(), word = "asha", shape = "none", talk = 0, sweep = -1, ptr = null, waves = [], crumbs = [];
+const COLS = 78;
+function fit() {
+  D = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+  cv.width = W * D; cv.height = H * D; sprites.clear(); place(); wake();
+}
+// Where the pigeon and the text sit: side by side on a computer, one above the other on a phone.
+function place() {
+  const wide = W > 700 && W > H, t = $("term").style;
+  if (wide) { const s = Math.min(W * .44, H * .8); box = { x: W * .04, y: (H - s) / 2, s }; Object.assign(t, { left: W * .52 + "px", right: "40px", top: "50px", bottom: Math.max(40, H * .2) + "px" }); }
+  else { const s = Math.min(W * .9, H * .44); box = { x: (W - s) / 2, y: Math.max(20, H * .05), s }; Object.assign(t, { left: "20px", right: "20px", top: box.y + s + 8 + "px", bottom: "20px" }); }
+  if (shape === "home") { const below = 90 + $("rep").offsetHeight, s = Math.max(120, Math.min(W * .86, H * .66, H - below - 24, 620)); box = { x: (W - s) / 2, y: Math.max(10, (H - s - below) * .42), s }; $("home").style.top = box.y + s + 12 + "px"; }
+  if (shape === "home" && host) { const r = $("home").querySelector("label").getBoundingClientRect(), w = Math.min(520, W - 40); tell("line", { x: (W - w) / 2, y: r.bottom, w }); }
+  if (shape === "big") { const s = Math.min(W, H) * .86; box = { x: (W - s) / 2, y: (H - s) / 2, s }; }
+}
+async function look() {
+  // Drawn path by path rather than as an image, which some engines won't let a page read back.
+  const o = document.createElement("canvas"); o.width = o.height = 600; const x = o.getContext("2d", { willReadFrequently: true });
+  x.fillStyle = "#fff"; x.fillRect(0, 0, 600, 600); x.scale(6, 6); x.lineJoin = x.lineCap = "round";
+  for (const p of new DOMParser().parseFromString(svg, "image/svg+xml").querySelectorAll("path")) {
+    if (p.closest("clipPath")) continue; const line = new Path2D(p.getAttribute("d")), fill = p.getAttribute("fill"), stroke = p.getAttribute("stroke");
+    x.save(); if (p.closest("[clip-path]")) x.clip(lens);
+    if (fill && fill !== "none") { x.fillStyle = fill; x.fill(line); } if (stroke) { x.strokeStyle = stroke; x.lineWidth = +p.getAttribute("stroke-width"); x.stroke(line); } x.restore();
+  }
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  const d = x.getImageData(0, 0, 600, 600).data, rows = Math.round(COLS * .8), cw = 600 / COLS, ch = 600 / rows; cells = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < COLS; c++) {
+    let sum = 0, n = 0;
+    for (let y = r * ch | 0; y < (r + 1) * ch; y += 2) for (let q = c * cw | 0; q < (c + 1) * cw; q += 2) { sum += 255 - d[(Math.min(599, y) * 600 + Math.min(599, q)) * 4]; n++; }
+    const ink = sum / n / 255; if (ink < .2) continue;
+    const u = (c + .5) / COLS, v = (r + .5) / rows;
+    cells.push({ u, v, ink, lens: x.isPointInPath(lens, u * 100, v * 100), beak: x.isPointInPath(beak, u * 100, v * 100) });
+  }
+}
+const sprite = ch => {
+  const size = Math.max(6, box.s / COLS * 1.62), key = ch + size.toFixed(1); let s = sprites.get(key); if (s) return s;
+  s = document.createElement("canvas"); s.width = s.height = Math.ceil(size * 1.6 * D); const q = s.getContext("2d");
+  q.font = `700 ${size * D}px ui-monospace,"SF Mono",Menlo,Consolas,monospace`; q.textAlign = "center"; q.textBaseline = "middle"; q.fillStyle = inkOf(); q.fillText(ch, s.width / 2, s.height / 2);
+  s.w = s.width / D; sprites.set(key, s); return s;
+};
+const letters = () => [...word.toLowerCase().replace(/\s+/g, "·")];
+function burst(x, y) {
+  const l = letters();
+  dots = cells.map((c, i) => { const a = Math.random() * 6.283, v = 3 + Math.random() * 17; return { c, ch: l[i % l.length], x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, k: .012 + Math.random() * .022, turn: 0, wait: 0 }; });
+}
+// The letters turn over in a wave from the beak, each into the next letter of the new word.
+function respell(to) {
+  word = to; const l = letters();
+  dots.forEach((d, i) => { d.next = l[i % l.length]; d.wait = Math.hypot(d.c.u - .72, d.c.v - .34) * 70 + Math.random() * 8; d.turn = 1; if (still) { d.ch = d.next; d.turn = d.wait = 0; } });
+}
+const wave = (u = .72, v = .34, p = 5) => { if (!still) waves.push({ u, v, r: 0, p }); };
+// The start page is open all day, so it draws only while something moves.
+let clock = 0, last = 0, acc = 0, rest = 0, running = false;
+function wake(frames = 240) { rest = Math.max(rest, frames); if (!running) { running = true; last = 0; requestAnimationFrame(draw); } }
+function step() {
+  clock++; talk *= .9;
+  if (clock % 300 === 200 && shape !== "home") sweep = 0; if (sweep >= 0 && (sweep += .02) > 1.6) sweep = -1;
+  waves = waves.filter(w => (w.r += .035) < 1.5);
+  const bob = shape === "home" ? 0 : Math.sin(clock / 48) * .004, open = talk * (.5 + .5 * Math.sin(clock * .55)) * .022;
+  for (const d of dots) {
+    let tx, ty;
+    if (shape === "bar") { tx = d.bx; ty = d.by; }
+    else { const head = d.c.v < .68 ? 1 : 0; tx = box.x + d.c.u * box.s; ty = box.y + (d.c.v + bob * head + (d.c.beak ? open : 0)) * box.s; }
+    const k = shape === "bar" ? .05 : d.k;
+    d.vx += (tx - d.x) * k; d.vy += (ty - d.y) * k;
+    if (shape !== "bar") for (const w of waves) { const du = d.c.u - w.u, dv = d.c.v - w.v, q = Math.hypot(du, dv) || 1, e = 1 - Math.abs(q - w.r) / .07; if (e > 0) { d.vx += du / q * e * w.p * .16; d.vy += dv / q * e * w.p * .16; } }
+    if (ptr && shape !== "bar") { const dx = d.x - ptr.x, dy = d.y - ptr.y, q = Math.hypot(dx, dy) || 1, R = Math.max(54, box.s * .16); if (q < R) { const f = (1 - q / R) * 5.5; d.vx += dx / q * f; d.vy += dy / q * f; } }
+    d.vx *= .84; d.vy *= .84; d.x += d.vx; d.y += d.vy;
+    if (d.turn) { if (d.wait > 0) d.wait--; else if ((d.turn -= .09) <= 0) { d.turn = 0; d.ch = d.next; } else if (d.turn < .5) d.ch = d.next; }
+  }
+  const mx = box.x + .8 * box.s, my = box.y + .35 * box.s;
+  crumbs = crumbs.filter(b => { if (b.wait-- > 0) return true; b.t += .018; const e = b.t * b.t; b.x = b.sx + (mx - b.sx) * e; b.y = b.sy + (my - b.sy) * e + Math.sin(b.t * 9 + b.sy) * 14 * (1 - b.t); if (b.t >= 1) { talk = Math.max(talk, .9); if (Math.random() < .25) wave(.8, .35, 2.5); return false; } return true; });
+}
+function draw(now) {
+  if (shape === "home" && !ptr && !waves.length && --rest <= 0) running = false; else requestAnimationFrame(draw);
+  acc = Math.min(100, acc + now - (last || now)); last = now;
+  if (still) { for (const d of dots) { d.x = shape === "bar" ? d.bx : box.x + d.c.u * box.s; d.y = shape === "bar" ? d.by : box.y + d.c.v * box.s; } acc = 0; } else while (acc >= 16.6) { step(); acc -= 16.6; }
+  g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H);
+  for (const d of dots) {
+    const s = sprite(d.ch); let a = shape === "bar" ? 1 : .3 + .7 * Math.min(1, d.c.ink * 1.25);
+    if (d.c.lens && sweep >= 0) { const q = Math.abs(d.c.u + d.c.v * .5 - (.5 + sweep * .4)); if (q < .035) a *= .08; }
+    if (fade < 1) a *= fade; g.globalAlpha = a;
+    if (d.turn && d.wait <= 0) { const h = Math.abs(d.turn * 2 - 1); g.drawImage(s, d.x - s.w / 2, d.y - s.w / 2 * h, s.w, s.w * h); } else g.drawImage(s, d.x - s.w / 2, d.y - s.w / 2, s.w, s.w);
+  }
+  g.fillStyle = inkOf(); g.font = '600 13px ui-monospace,Menlo,Consolas,monospace';
+  for (const b of crumbs) if (b.wait <= 0) { g.globalAlpha = Math.min(1, b.t * 6); g.fillText(b.text, b.x, b.y); }
+  g.globalAlpha = 1;
+}
+let fade = 1;
+let lost = 0;
+const aim = e => { ptr = { x: e.clientX, y: e.clientY }; clearTimeout(lost); lost = setTimeout(() => ptr = null, 2500); wake(); };
+addEventListener("pointermove", aim); cv.addEventListener("pointerdown", aim);
+addEventListener("pointerup", e => { if (e.pointerType !== "mouse") ptr = null; }); addEventListener("pointercancel", () => ptr = null); document.addEventListener("pointerleave", () => ptr = null);
+addEventListener("resize", fit);
+
+// ---- the conversation
+let hurry = false, asking = null;
+const log = $("log"), line = $("line"), input = $("in"), echo = $("echo");
+const row = (cls = "") => { const d = document.createElement("div"); d.className = cls; log.append(d); while (log.children.length > 14) log.firstChild.remove(); return d; };
+async function say(text, id) {
+  const d = row(), seen = document.createElement("span"); d.setAttribute("aria-label", text); d.append(seen); hurry = still; document.body.classList.add("busy");
+  for (const ch of text) { if (id !== run) return; seen.textContent += ch; if (ch !== " ") talk = 1; if (!hurry) await sleep(/[.,?…:]/.test(ch) ? 130 : 20 + Math.random() * 26); }
+  document.body.classList.remove("busy"); if (!hurry) await sleep(160);
+}
+const secrets = t => { t = t.trim().toLowerCase(); if (/^(google|гугл)$/.test(t)) return L.google; if (/^sudo/.test(t)) return L.sudo; if (/^(coo|курлык|курлы)$/.test(t)) { dots.forEach(d => { const a = Math.random() * 6.28; d.vx += Math.cos(a) * 26; d.vy += Math.sin(a) * 26; }); return L.coo; } };
+function ask(id, options) {
+  line.hidden = false; input.value = echo.textContent = ""; input.setAttribute("aria-label", options ? L.what : L.name);
+  let list, at = 0;
+  const pick = i => { at = (i + options.length) % options.length; [...list.children].forEach((b, n) => b.classList.toggle("sel", n === at)); };
+  if (options) { list = row("opts"); options.forEach((o, i) => { const b = document.createElement("button"); b.textContent = o; b.onclick = () => asking?.done(i); b.onpointerenter = () => pick(i); list.append(b); }); pick(0); }
+  if (!options || matchMedia("(hover:hover)").matches || host) input.focus({ preventScroll: true });
+  return new Promise(res => {
+    asking = {
+      done(v) { const said = options ? options[v] : v; list?.remove(); row("you").textContent = said; line.hidden = true; asking = null; wave(); if (id === run) res(v); },
+      key(e) { if (!options) return; const n = { ArrowDown: 1, ArrowRight: 1, Tab: e.shiftKey ? -1 : 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (n) { e.preventDefault(); pick(at + n); } },
+      async enter() {
+        const t = input.value.trim(), joke = secrets(t);
+        if (joke) { input.value = echo.textContent = ""; const d = row(); d.textContent = joke; if (list) log.append(list); talk = 1; return; }
+        if (!options) { if (t) this.done(t.slice(0, 24)); return; }
+        if (!t) { this.done(at); return; }
+        const i = /^\d+$/.test(t) ? t - 1 : options.findIndex(o => o.toLowerCase().startsWith(t.toLowerCase()));
+        if (options[i] !== undefined) this.done(i); else { input.value = echo.textContent = ""; row().textContent = L.what; log.append(list); }
+      }
+    };
+  });
+}
+input.addEventListener("input", () => { echo.textContent = input.value; wave(.72, .34, 1.1); });
+addEventListener("keydown", e => {
+  if (shape === "home") { if (host) return; if (e.key === "Enter" && typing) { $("hint").textContent = L.opened; dots.forEach(d => { d.vx += 14 + Math.random() * 26; d.vy -= Math.random() * 14; }); wake(); } else if (document.activeElement !== $("go") && e.key.length === 1) $("go").focus(); return; }
+  if (e.key === "Escape") { finish(true); return; }
+  if (!asking) { if (e.key === "Enter" || e.key === " ") hurry = true; return; }
+  asking.key(e); if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); asking.enter(); } else if (document.activeElement !== input && e.key.length === 1) input.focus();
+});
+addEventListener("pointerdown", e => { if (shape === "home" || e.target.closest("button")) return; if (asking) { if (!e.target.closest("canvas")) input.focus({ preventScroll: true }); } else hurry = true; });
+
+let gotImport = null, gotSources = null;
+self.asha = { imported: r => gotImport?.(r), sources: r => gotSources?.(r), type: t => type(t), report: r => { setup.report = r; report(r); }, dress(s) { Object.assign(setup, s); L = T[setup.language] || T.en; tone(s.colors || {}); sprites.clear(); home(); } };
+const eat = n => { if (still) return; for (let i = 0; i < n; i++) crumbs.push({ text: ["★", ".com", "https", "/", "★", ".org", "www", "?q="][i % 8], sx: W + 20, sy: H * (Math.random() * .3 - .05), x: W + 20, y: 0, t: 0, wait: i * 3 + Math.random() * 10 }); };
+
+async function start() {
+  const id = ++run; ended = false; name = ""; word = "asha"; shape = "none"; dots = []; crumbs = []; fade = 1; clearInterval(minute); $("home").className = ""; log.textContent = ""; line.hidden = true;
+  $("bar").className = ""; $("again").hidden = true; $("term").className = ""; $("skip").textContent = L.skip; $("skip").hidden = false; $("again").textContent = L === T.en ? "again" : "ещё раз";
+  const boot = $("boot"), w = $("word"); boot.style.display = ""; w.textContent = "";
+  await sleep(1300); if (id !== run) return;
+  document.body.classList.add("busy"); for (const ch of "asha.") { w.textContent += ch; await sleep(ch === "." ? 60 : 105); if (id !== run) return; } document.body.classList.remove("busy");
+  await sleep(620); if (id !== run) return;
+  const r = w.getBoundingClientRect(); boot.style.display = "none"; shape = "big"; place(); burst(r.right - r.height * .16, r.bottom - r.height * .3);
+  await sleep(1500); if (id !== run) return; sweep = 0; await sleep(1100); if (id !== run) return;
+  shape = "small"; place(); $("term").classList.add("on"); await sleep(420);
+  await say(L.hi, id); await say(L.lives, id); if (id !== run) return;
+  if (host) { await say("language / язык", id); const i = await ask(id, setup.language === "ru" ? ["русский", "english"] : ["english", "русский"]); const lang = (setup.language === "ru") === (i === 0) ? "ru" : "en"; L = T[lang]; $("skip").textContent = L.skip; document.documentElement.lang = lang; tell("language", lang); }
+  await say(L.name, id); name = await ask(id); if (id !== run) return;
+  tell("name", name); respell(name); wave(.72, .34, 8); await sleep(1100); await say(L.look(name), id); await sleep(500);
+  if (setup.engines?.length > 1) { await say(L.engine, id); tell("engine", setup.engines[await ask(id, [L.webkit, L.blink])]); }
+  if (id !== run) return;
+  // Asked for only now: looking for other browsers can make macOS ask for permission.
+  if (host) { const list = new Promise(r => { gotSources = r; }); tell("sources", true); setup.sources = await list; if (id !== run) return; }
+  if (setup.sources.length) {
+    await say(L.from, id); const all = [...setup.sources.map(s => s.toLowerCase()), L.none], i = await ask(id, all); if (id !== run) return;
+    if (i === all.length - 1) await say(L.empty, id);
+    else {
+      const s = all[i], wait = host ? new Promise(r => { gotImport = r; }) : Promise.resolve({ bookmarks: 214, history: 3870 });
+      tell("import", i); await say(L.eat(s), id); eat(46); const [r] = await Promise.all([wait, sleep(still ? 0 : 3300)]); gotImport = null; if (id !== run) return;
+      await say(r.error === "access" ? L.no(s) : r.error ? L.zero(s) : L.got(r.bookmarks, r.history, s), id); if (!host) await say(L.demo, id);
+    }
+  }
+  await say(L.duck, id); await say(L.stay, id); const stay = await ask(id, [L.yes, L.yes2, L.leave]); if (id !== run) return; tell("pigeon", stay < 2);
+  await say(stay < 2 ? L.stays : L.leaves, id);
+  for (const [k, t] of L.keys) { if (id !== run) return; const d = row(), b = document.createElement("kbd"); b.textContent = k; d.append(b, " " + t); talk = 1; await sleep(170); }
+  await say(L.done, id); await ask(id, [L.go]); if (id === run) finish(false);
+}
+// Every letter becomes a point on the outline of the address bar.
+async function finish(skipped) {
+  if (ended) return; ended = true; const id = ++run; asking = null; $("skip").hidden = true; $("term").className = ""; $("boot").style.display = "none"; line.hidden = true; crumbs = [];
+  if (skipped) { tell("finish", true); if (host) return; }
+  if (!dots.length) burst(W / 2, H / 2);
+  document.activeElement?.blur?.();
+  const w = Math.min(560, W * .88), h = 56, rr = h / 2, straight = w - h, round = Math.PI * rr, all = 2 * straight + 2 * round;
+  const order = dots.map((d, i) => [Math.atan2(d.y - H / 2, d.x - W / 2), i]).sort((a, b) => a[0] - b[0]);
+  order.forEach(([, i], n) => {
+    let s = ((n / order.length + .5 + 0) % 1) * all, x, y; s = (s + round / 2 + 0) % all;
+    if (s < round) { const a = Math.PI / 2 + s / rr; x = -straight / 2 + Math.cos(a) * rr; y = Math.sin(a) * rr; }
+    else if (s < round + straight) { x = -straight / 2 + s - round; y = -rr; }
+    else if (s < 2 * round + straight) { const a = -Math.PI / 2 + (s - round - straight) / rr; x = straight / 2 + Math.cos(a) * rr; y = Math.sin(a) * rr; }
+    else { x = straight / 2 - (s - 2 * round - straight); y = rr; }
+    dots[i].bx = W / 2 + x; dots[i].by = H / 2 + y;
+  });
+  shape = "bar"; await sleep(1050); if (id !== run) return;
+  $("where").textContent = L.where(name); $("bar").classList.add("on"); for (let i = 0; i < 14 && !still; i++) { fade = 1 - i / 13; await sleep(24); } fade = 0; dots = [];
+  await sleep(1100); if (id !== run) return; if (host) tell("finish", false); else { $("bar").className = ""; home(); $("again").hidden = false; }
+}
+// ---- the start page: the pigeon is made of the time, or of what is being typed
+// What the pigeon noticed while nobody was looking. New lines are typed out once.
+let told = 0;
+async function report(r) {
+  const el = $("rep"), id = ++told, note = t => { const p = document.createElement("p"); p.textContent = t; el.append(p); }; el.textContent = "";
+  if (r?.kind === "none") { const b = document.createElement("button"); b.className = "ask"; b.textContent = L.watch; b.onclick = () => tell("watch", true); el.append(b); }
+  if (r?.kind === "quiet") note(L.quiet(r.time));
+  if (r?.kind === "lines") {
+    note(r.sample ? L.sample : L.away(r.time));
+    const rows = r.lines.map((t, i) => { const b = document.createElement("button"), s = document.createElement("span"); s.textContent = t; b.setAttribute("aria-label", t); b.append(s); b.onclick = () => tell("open", i); el.append(b); return s; });
+    if (shape === "home") resettle();
+    if (r.fresh && !still) {
+      const all = rows.map(s => { const t = s.textContent; s.parentNode.style.minHeight = s.parentNode.offsetHeight + "px"; s.textContent = ""; return t; });
+      await sleep(700);
+      for (let i = 0; i < rows.length; i++) { for (const ch of all[i]) { if (id !== told) return; rows[i].textContent += ch; talk = 1; wake(60); await sleep(16); } await sleep(180); }
+    }
+    if (r.fresh) tell("seen", true);
+    return;
+  }
+  if (shape === "home") resettle();
+}
+const resettle = () => { place(); wake(); };
+let typing = "", minute = 0;
+const time = () => new Date().toTimeString().slice(0, 5) + " ";
+async function home() {
+  shape = "home"; ended = true; fade = 1; $("skip").hidden = true; $("boot").style.display = "none"; word = time(); place();
+  // Gathers from close by, so a new tab is never kept waiting.
+  const l = letters(); dots = cells.map((c, i) => ({ c, ch: l[i % l.length], x: box.x + c.u * box.s + (Math.random() - .5) * 260, y: box.y + c.v * box.s + (Math.random() - .5) * 260, vx: 0, vy: 0, k: .05 + Math.random() * .05, turn: 0, wait: 0 }));
+  $("bar").className = ""; $("home").className = "on"; $("go").value = ""; $("hint").textContent = host ? "" : L.home; type(""); sweep = 0; report(host ? setup.report : { kind: "lines", sample: true, fresh: true, lines: L.samples }); wake();
+  clearInterval(minute); minute = setInterval(() => { if (!typing && word !== time()) { respell(time()); wake(); } }, 1000);
+}
+function type(text) {
+  // Asha sends the rest of the address it would complete, shown dim after the caret.
+  const rest = text?.rest || ""; text = String(text?.text ?? text ?? "").slice(0, 200); const t = $("typed"), had = typing; typing = text; t.textContent = text || " " + L.where(name || setup.name || ""); t.className = text ? "" : "dim"; $("ghost").textContent = text ? rest : "";
+  $("hc").style.order = text ? 1 : 0; $("hc").style.width = text ? "2px" : ""; $("ghost").style.order = 2;
+  if (shape === "home" && text.trim() !== had.trim()) { respell(text.trim() || time()); if (text) wave(.72, .34, 1.6); wake(); }
+}
+$("go").addEventListener("input", e => type(e.target.value));
+$("home").addEventListener("pointerdown", e => { if (host && !e.target.closest("#rep")) { e.preventDefault(); tell("focus", true); } });
+$("skip").onclick = () => finish(true); $("again").onclick = start;
+fit(); look().then(() => { wake(); setup.mode === "home" ? home() : start(); });
+self.__first = { get state() { return { dots: dots.length, shape, asking: !!asking, word }; } };
+}
+</script></body></html>

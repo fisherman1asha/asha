@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Asha</title>
+<meta name="description" content="Asha: браузер для Mac, в котором живёт голубь.">
+<meta property="og:title" content="Asha">
+<meta property="og:description" content="Браузер, в котором живёт голубь">
+<meta property="og:image" content="https://fisherman-mcv.github.io/asha/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light;--bg:#fff;--ink:#0b0b0c;--dim:#6d6d73}
+body.night{--bg:#0b0b0c;--ink:#f6f6f4;--dim:#a2a2a8}
+*{box-sizing:border-box;margin:0;min-width:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--ink);font:17px/1.6 ui-monospace,"SF Mono",Menlo,Consolas,monospace;transition:background .7s,color .7s;overflow-x:clip;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-underline-offset:4px}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+#sky{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+main,header{position:relative}
+h1,h2{font-size:clamp(34px,5.2vw,66px);line-height:1.04;letter-spacing:-.045em;font-weight:700;text-wrap:balance}
+h2{font-size:clamp(30px,4.2vw,52px)}.want{font-weight:700;font-size:22px;min-height:44px;display:flex;align-items:center}.git{font-size:clamp(58px,8.4vw,120px);text-decoration-thickness:.06em;white-space:nowrap}h2.huge{font-size:clamp(35px,5.6vw,76px)}
+p{max-width:52ch;margin-top:18px;text-wrap:pretty}
+.dim{color:var(--dim)}
+section{min-height:118vh;min-height:118svh;display:flex;align-items:center;padding:0 clamp(18px,6vw,96px)}
+section>div{width:min(520px,44vw)}
+@media(max-width:820px){section{min-height:100vh;min-height:100svh;align-items:flex-end;padding-bottom:4svh;padding-top:200px}section>div{width:100%}p{margin-top:12px;font-size:16px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style></head><body>
+<canvas id="sky" aria-hidden="true"></canvas>
+
+<style>
+header{position:fixed;inset:0 0 auto;z-index:3;display:flex;justify-content:space-between;align-items:center;padding:8px clamp(18px,6vw,96px);pointer-events:none}
+header>*{pointer-events:auto}
+header a{font-weight:700;font-size:22px;letter-spacing:-.04em;text-decoration:none;min-height:44px;display:flex;align-items:center}
+.lang{font:inherit;font-size:15px;color:var(--dim);background:none;border:0;min-height:44px;padding:0 10px;cursor:pointer}
+.word{display:flex;align-items:center;border:2px solid var(--ink);border-radius:28px;height:56px;margin-top:28px;padding:0 20px;gap:10px;max-width:440px}
+.word input{font:inherit;color:inherit;background:none;border:0;outline:0;width:100%;height:100%}
+.word:focus-within{box-shadow:0 0 0 3px color-mix(in srgb,var(--ink) 18%,transparent)}
+.word input::placeholder{color:var(--dim);opacity:1}
+.row{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:16px;align-items:center}
+.row button{font:inherit;color:inherit;background:none;border:0;padding:0;min-height:44px;cursor:pointer;text-decoration:underline;text-underline-offset:5px}
+</style>
+<header><a href="#top">asha.</a><button class="lang" id="lang" type="button">english</button></header>
+<main>
+<section id="top" data-shape="pigeon"><div>
+<h1 data-t="h1">Браузер, в котором живёт голубь</h1>
+<p data-t="lead">Asha для Mac. Режет рекламу и трекеры, ищет не через гугл и почти не попадается на глаза. А голубь за всем этим следит.</p>
+<label class="word"><span aria-hidden="true">&gt;</span><input id="say" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" data-p="say" placeholder="напиши слово" aria-label="Слово, из которого соберётся голубь"></label>
+<div class="row"><button type="button" class="meet" data-t="meet">познакомиться с ним</button><span class="dim" data-t="soon">скоро для Mac</span></div>
+</div></section>
+
+<section data-shape="talk"><div>
+<h2 data-t="h2a">Спроси, он тут главный</h2>
+<p data-t="p2a">Голубь видит открытую страницу, находит на ней нужное, раскладывает вкладки, нажимает кнопки. Перед покупкой, письмом и удалением останавливается и ждёт твоего «да».</p>
+<p class="dim" data-t="p2b">Думает он твоей моделью: через Claude Code, Codex, свой ключ или Ollama прямо на твоём Mac.</p>
+</div></section>
+
+<section data-shape="page"><div>
+<h2 data-t="h3a">От страницы остаётся статья</h2>
+<p data-t="p3a">Режим чтения выбрасывает меню, баннеры и «читайте также». Не уверен, что всё на месте? Голубь перечитает страницу и покажет, сколько кусков вернул и сколько убрал.</p>
+<p class="dim" data-t="p3b">Дописать от себя он не может: отвечает только номерами кусков, а текст берётся со страницы.</p>
+</div></section>
+
+<section data-shape="disc"><div>
+<h2 data-t="h4a">Музыка с любого сайта</h2>
+<p data-t="p4a">Всё, что играет на странице, попадает в один плеер. Замедлить, ускорить, добавить басов или реверба можно на каждом сайте.</p>
+<p class="dim" data-t="p4b">А под игру есть фоновый режим: остаётся одна вкладка с музыкой, остальное не ест память.</p>
+</div></section>
+
+<style>
+.report{margin-top:26px;border-top:1px solid color-mix(in srgb,var(--ink) 30%,transparent);max-width:460px}
+.report div{padding:10px 0;border-bottom:1px solid color-mix(in srgb,var(--ink) 30%,transparent)}
+</style>
+<section data-shape="moon" data-night><div>
+<h2 data-t="h5a">Ты спишь, он дежурит</h2>
+<p data-t="p5a">Скажи, за какой страницей присмотреть. Утром на новой вкладке будет доклад, не больше трёх строк.</p>
+<div class="report"><div class="dim" data-t="r0">пример доклада, 8:00</div><div data-t="r1">на github ответили на твой вопрос</div><div data-t="r2">билеты подешевели: 89 € → 71 €</div><div data-t="r3">гугл не звонил</div></div>
+<p class="dim" data-t="p5b">Работает, пока Mac включён, а Asha открыта. Если ничего не случилось, так и скажет: тихо.</p>
+</div></section>
+
+<section data-shape="safe"><div>
+<h2 data-t="h6a" class="huge">Аккаунта нет. Сервера нет. Регистрации нет.</h2>
+<p data-t="p6a">Закладки, история и заметки голубя о тебе хранятся на твоём Mac. Пароли в связке ключей. Статистику Asha не собирает: ей некуда её отправлять.</p>
+<p class="dim" data-t="p6b">Страница уходит в модель, когда ты спросил о ней или попросил за ней следить. С Ollama не уходит никуда.</p>
+</div></section>
+
+<style>
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 24px;margin-top:28px;max-width:480px}
+.facts b{display:block;font-size:clamp(26px,3vw,38px);letter-spacing:-.04em;line-height:1.1}
+.facts span{font-size:15px;color:var(--dim)}
+</style>
+<section data-shape="gear" data-night id="engine"><div>
+<h2 data-t="h7a">А рядом растёт Asha Engine</h2>
+<p data-t="p7a">Свой движок с нуля на Rust. Свой HTML, свой CSS, свой JavaScript. Не Chromium, не WebKit и не их копия.</p>
+<div class="facts"><div><b data-t="f1">73 000</b><span data-t="f1s">строк своего кода</span></div><div><b data-t="f2">19 из 24</b><span data-t="f2s">сайтов из нашего списка уже открываются</span></div></div>
+<p class="dim" data-t="p7b">До каждого дня ему ещё далеко, поэтому сам браузер пока работает на WebKit. Говорят, движок в одиночку не пишут. Голубь не в курсе.</p>
+</div></section>
+
+<section data-shape="cloud" id="cloud"><div>
+<h2 data-t="c1">Asha Cloud ещё не существует</h2>
+<p data-t="c2">Идея такая: ты пишешь с телефона, голубь кодит на сервере, даже когда твой компьютер выключен. Сервера пока нет.</p>
+<div class="row"><a class="want" data-t="c3" href="https://github.com/fisherman-mcv/asha/issues/1" target="_blank" rel="noopener">мне бы такое →</a></div>
+<p class="dim" data-t="c4">Откроется GitHub, там поставь 👍. Чем больше их будет, тем скорее он появится.</p>
+</div></section>
+
+<section data-shape="pigeon" data-night><div>
+<h2 class="huge"><a class="git" href="https://github.com/fisherman-mcv/asha" target="_blank" rel="noopener">GitHub&nbsp;→</a></h2>
+<p data-t="g1">Не верь на слово. Код браузера открыт на GitHub, можно зайти и посмотреть, что он делает.</p>
+<p class="dim" data-t="g2">Найдёшь ошибку, пиши. Голубь не обидится. Наверное.</p>
+</div></section>
+
+<section data-shape="bar" id="end"><div>
+<h2 data-t="h8a">Куда летим?</h2>
+<p data-t="p8a">Первая версия лежит на GitHub, но она ещё без голубя. С ним выйдет следующая. Нужен Mac на Apple silicon и macOS 13 или новее.</p>
+<div class="row"><button type="button" class="meet" data-t="meet2">посмотреть первый запуск</button></div>
+<p class="dim" data-t="kb">Вся эта страница весит 29 КБ. Ни одной библиотеки, ни одного трекера. Буквы летают на голом JavaScript, и его тут ровно столько, сколько нужно голубю.</p>
+<p class="dim" data-t="end">Сделал @fisherman1asha. Голубь помогал.</p>
+</div></section>
+</main>
+
+<style>
+dialog{border:0;padding:0;margin:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;background:#fff}
+dialog iframe{width:100%;height:100%;border:0;display:block}
+dialog button{position:absolute;left:14px;top:14px;z-index:2;font:inherit;font-size:15px;color:#0b0b0c;background:#fff;border:0;min-height:44px;padding:0 12px;cursor:pointer}
+</style>
+<dialog id="show" aria-label="Первый запуск Asha"><button type="button" data-t="back">← назад</button><div id="stage" style="height:100%"></div></dialog>
+
+<script>
+{
+let now = "";
+const $ = s => document.querySelector(s), all = s => [...document.querySelectorAll(s)], still = matchMedia("(prefers-reduced-motion:reduce)").matches;
+const EN = { h1: "The browser with a pigeon living in it", lead: "Asha for Mac. It cuts ads and trackers, doesn't search through Google and mostly stays out of sight. The pigeon keeps an eye on the rest.",
+  say: "type a word", meet: "meet him", soon: "coming soon to Mac",
+  h2a: "Ask him, he runs the place", p2a: "The pigeon sees the page you have open, finds what you need on it, sorts your tabs and presses buttons. Before a purchase, a message or a deletion he stops and waits for your yes.", p2b: "He thinks with your own model: Claude Code, Codex, your API key, or Ollama right on your Mac.",
+  h3a: "The page goes, the article stays", p3a: "Reader Mode throws out menus, banners and “read also”. Not sure it's all there? The pigeon rereads the page and shows how many pieces he brought back and how many he took out.", p3b: "He can't add a word of his own: he answers with piece numbers, and the text comes from the page.",
+  h4a: "Music from any site", p4a: "Whatever a page plays goes to one player. Slow it down, speed it up, add bass or reverb on every site.", p4b: "For gaming there's a background mode: one tab with the music stays, and the rest gives its memory back.",
+  h5a: "You sleep, he's on duty", p5a: "Tell him which page to watch. In the morning your new tab has a report, three lines at most.", r0: "a sample report, 8:00", r1: "someone answered your question on github", r2: "the tickets got cheaper: 89 € → 71 €", r3: "google didn't call", p5b: "Works while the Mac is on and Asha is open. If nothing happened, he'll say so: all quiet.",
+  h6a: "No account. No server. No sign-up.", p6a: "Bookmarks, history and the pigeon's notes about you are kept on your Mac. Passwords are in the keychain. Asha collects no analytics: it has nowhere to send them.", p6b: "A page goes to the model when you ask about it or have it watched. With Ollama it goes nowhere.",
+  h7a: "Asha Engine is growing next door", p7a: "Our own engine, from scratch, in Rust. Its own HTML, its own CSS, its own JavaScript. Not Chromium, not WebKit, not a copy of either.", f1: "73,000", f1s: "lines of our own code", f2: "19 of 24", f2s: "sites on our test list already open", p7b: "It's a long way from everyday use, so the browser itself runs on WebKit for now. They say nobody writes an engine alone. Nobody told the pigeon.",
+  c1: "Asha Cloud doesn't exist yet", c2: "The idea: you text from your phone and the pigeon codes on a server, even when your computer is off. There is no server yet.", c3: "I'd use that →", c4: "It opens GitHub: leave a 👍 there. The more there are, the sooner it happens.",
+  g1: "Don't take our word for it. The browser's code is on GitHub, so go and see what it does.", g2: "Found a bug? Tell us. The pigeon won't mind. Probably.",
+  h8a: "Where to?", p8a: "The first version is on GitHub, but it has no pigeon yet. He comes with the next one. You'll need a Mac with Apple silicon and macOS 13 or later.", meet2: "watch the first launch", kb: "This whole page weighs 29 KB. No libraries, no trackers. The letters fly on plain JavaScript, and there is exactly as much of it as a pigeon needs.", end: "Made by @fisherman1asha. The pigeon helped.", back: "← back" };
+const RU = {}; all("[data-t]").forEach(e => RU[e.dataset.t] = e.textContent); RU.say = $("#say").placeholder;
+let lang = "ru";
+function speak(l) {
+  lang = l; const T = l === "en" ? EN : RU; all("[data-t]").forEach(e => e.textContent = T[e.dataset.t]); $("#say").placeholder = T.say;
+  $("#say").setAttribute("aria-label", l === "en" ? "A word to build the pigeon from" : "Слово, из которого соберётся голубь");
+  document.documentElement.lang = l; $("#lang").textContent = l === "en" ? "русский" : "english"; try { localStorage.setItem("asha-lang", l); } catch {} if (now) fly(now, true);
+}
+
+// ---- shapes: each is drawn once in black, read back as cells, and the letters go there
+const S = 400, svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g><g><path d="M 32.6 65 L 19 72 L 11 81 L 7 104 L 49.3 104 L 49.3 98 Z" fill="#0B0B0C"/><path d="M 67.4 65 L 81 72 L 89 81 L 93 104 L 50.7 104 L 50.7 98 Z" fill="#0B0B0C"/><path d="M 33 67 L 25 76 L 31 79.5 L 27.5 83.5 L 47 103" fill="none" stroke="#FFFFFF" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M 67 67 L 75 76 L 69 79.5 L 72.5 83.5 L 53 103" fill="none" stroke="#FFFFFF" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M 18.5 86 L 19.5 101" fill="none" stroke="#FFFFFF" stroke-width="0.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M 81.5 86 L 80.5 101" fill="none" stroke="#FFFFFF" stroke-width="0.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M 47 73.5 L 53 73.5 L 51.8 78 L 54.4 91 L 50 97 L 45.6 91 L 48.2 78 Z" fill="#0B0B0C"/><g transform="translate(0 0) rotate(0 50 62)"><path d="M 33.5 66 L 36.5 50 L 37.5 37 L 36 26 L 41 16.5 L 50 12.5 L 59.5 14.5 L 66 21 L 68.5 28 L 67 36 L 61.5 43 L 62.5 53 L 67 66 L 50 74 Z" fill="#FFFFFF" stroke="#0B0B0C" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/><path d="M 41 16.5 L 46.5 21 L 36 26 M 46.5 21 L 59.5 14.5 M 46.5 21 L 50 24" fill="none" stroke="#0B0B0C" stroke-width="0.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M 38.6 39 L 48.4 37.5 L 37.9 49.6 Z M 50.4 37.8 L 60 43.4 L 55.4 50.6 Z M 37.3 52.2 L 45.4 52.2 L 35.4 63.4 Z M 47 53 L 48.8 71 L 36.4 65.4 Z M 48.6 52.6 L 56.6 52.6 L 51 70 Z M 58.6 52.6 L 61.2 53.6 L 57.6 68.6 L 53 71 Z M 62.4 56 L 65.4 65 L 59.4 67.8 Z" fill="#0B0B0C"/><g transform="rotate(0 67 34)"><path d="M 66.8 35 L 77.4 35.6 L 72 38.4 L 66 37.6 Z" fill="#0B0B0C"/></g><path d="M 67.8 26.5 L 74 28.4 L 84.5 35.2 L 78 34.4 L 66.6 33.8 Z" fill="#0B0B0C" stroke="#FFFFFF" stroke-width="0.9" stroke-linejoin="round" stroke-linecap="round"/><path d="M 68.4 26 L 74.4 27.6 L 72.4 31 L 68 30 Z" fill="#FFFFFF" stroke="#0B0B0C" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><g transform="translate(0.0 0)"><path d="M 49 24.2 L 37.6 27.4" fill="none" stroke="#FFFFFF" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/><path d="M 49 24.2 L 37.6 27.4" fill="none" stroke="#0B0B0C" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M 48.5 22.6 L 69 22.6 L 67.6 31 L 62 35.4 L 53.6 33.6 L 50 27 Z" fill="#0B0B0C" stroke="#FFFFFF" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/><path d="M 48.5 22.6 L 69 22.6 L 67.6 31 L 62 35.4 L 53.6 33.6 L 50 27 Z" fill="#0B0B0C"/><clipPath id="l1"><path d="M 48.5 22.6 L 69 22.6 L 67.6 31 L 62 35.4 L 53.6 33.6 L 50 27 Z"/></clipPath><g clip-path="url(#l1)"><path d="M 55 34 L 60.5 23" fill="none" stroke="#FFFFFF" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" transform="translate(0 0)"/></g></g></g><path d="M 33.6 65.4 L 45.6 73 L 39.8 81.5 Z" fill="#FFFFFF" stroke="#0B0B0C" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M 66.4 65.4 L 54.4 73 L 60.2 81.5 Z" fill="#FFFFFF" stroke="#0B0B0C" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M 72 88 L 74 85.6 L 80 85.6 L 82 88 L 77 94 Z" fill="#FFFFFF"/><path d="M 72 88 L 82 88 M 75.4 88 L 77 94 L 78.6 88" fill="none" stroke="#0B0B0C" stroke-width="0.7" stroke-linejoin="round" stroke-linecap="round"/></g></g></svg>
+`, TAU = Math.PI * 2;
+const draw = {
+  pigeon(x) {
+    x.scale(4, 4); x.lineJoin = x.lineCap = "round"; const lens = new Path2D("M 48.5 22.6 L 69 22.6 L 67.6 31 L 62 35.4 L 53.6 33.6 L 50 27 Z");
+    for (const p of new DOMParser().parseFromString(svg, "image/svg+xml").querySelectorAll("path")) {
+      if (p.closest("clipPath")) continue; const line = new Path2D(p.getAttribute("d")), fill = p.getAttribute("fill"), stroke = p.getAttribute("stroke"); x.save(); if (p.closest("[clip-path]")) x.clip(lens);
+      if (fill && fill !== "none") { x.fillStyle = fill; x.fill(line); } if (stroke) { x.strokeStyle = stroke; x.lineWidth = +p.getAttribute("stroke-width"); x.stroke(line); } x.restore();
+    }
+  },
+  talk(x) { x.beginPath(); x.roundRect(24, 60, 300, 150, 34); x.fill(); x.beginPath(); x.moveTo(70, 200); x.lineTo(60, 256); x.lineTo(130, 204); x.fill(); x.fillStyle = "#fff"; [[56, 98, 220], [56, 132, 236], [56, 166, 130]].forEach(r => x.fillRect(r[0], r[1], r[2], 13)); x.fillStyle = "#000"; x.lineWidth = 9; x.beginPath(); x.roundRect(180, 262, 196, 74, 30); x.stroke(); x.fillRect(212, 292, 96, 13); },
+  page(x) { x.lineWidth = 9; x.beginPath(); x.roundRect(62, 14, 276, 372, 14); x.stroke(); x.fillRect(92, 46, 214, 22); x.fillRect(92, 78, 140, 22); x.fillRect(92, 120, 216, 92); x.fillStyle = "#fff"; x.beginPath(); x.moveTo(112, 200); x.lineTo(166, 146); x.lineTo(206, 186); x.lineTo(236, 162); x.lineTo(286, 200); x.fill(); x.fillStyle = "#000"; [216, 206, 216, 190, 212, 120].forEach((w, i) => x.fillRect(92, 234 + i * 23, w, 10)); },
+  disc(x) { x.translate(200, 200); x.beginPath(); x.arc(0, 0, 188, 0, TAU); x.fill(); x.strokeStyle = "#fff"; x.lineWidth = 7; [162, 134, 106].forEach(r => { x.beginPath(); x.arc(0, 0, r, .5, TAU - .25); x.stroke(); }); x.fillStyle = "#fff"; x.beginPath(); x.arc(0, 0, 74, 0, TAU); x.fill(); x.fillStyle = "#000"; x.beginPath(); x.arc(0, 0, 56, 0, TAU); x.fill(); x.fillStyle = "#fff"; x.beginPath(); x.arc(0, 0, 12, 0, TAU); x.fill(); x.fillRect(-38, -40, 40, 10); },
+  moon(x) { x.beginPath(); x.arc(176, 206, 158, 0, TAU); x.fill(); x.fillStyle = "#fff"; x.beginPath(); x.arc(242, 164, 140, 0, TAU); x.fill(); x.fillStyle = "#000"; [[300, 96, 24], [350, 190, 15], [262, 208, 13]].forEach(([a, b, r]) => { x.beginPath(); for (let i = 0; i < 8; i++) { const q = i * Math.PI / 4, d = i % 2 ? r * .34 : r; x.lineTo(a + Math.cos(q) * d, b + Math.sin(q) * d); } x.fill(); }); },
+  safe(x) { x.lineWidth = 34; x.beginPath(); x.arc(200, 138, 76, Math.PI, 0); x.lineTo(276, 200); x.moveTo(124, 138); x.lineTo(124, 200); x.stroke(); x.beginPath(); x.roundRect(68, 178, 264, 202, 26); x.fill(); x.fillStyle = "#fff"; x.beginPath(); x.arc(200, 262, 27, 0, TAU); x.fill(); x.fillRect(188, 266, 24, 66); },
+  gear(x) { x.translate(200, 200); x.beginPath(); for (let i = 0; i < 40; i++) { const a = i / 40 * TAU, r = i % 4 < 2 ? 190 : 150; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); } x.fill(); x.fillStyle = "#fff"; x.beginPath(); x.arc(0, 0, 104, 0, TAU); x.fill(); x.fillStyle = "#000"; for (let i = 0; i < 5; i++) { x.rotate(TAU / 5); x.fillRect(-13, 30, 26, 84); } x.beginPath(); x.arc(0, 0, 52, 0, TAU); x.fill(); x.fillStyle = "#fff"; x.beginPath(); x.arc(0, 0, 21, 0, TAU); x.fill(); },
+  cloud(x) { [[116, 226, 84], [196, 158, 98], [292, 218, 90]].forEach(([a, b, q]) => { x.beginPath(); x.arc(a, b, q, 0, TAU); x.fill(); }); x.beginPath(); x.roundRect(34, 214, 346, 96, 46); x.fill(); x.strokeStyle = "#fff"; x.lineWidth = 20; x.beginPath(); x.moveTo(132, 172); x.lineTo(180, 214); x.lineTo(132, 256); x.stroke(); x.fillStyle = "#fff"; x.fillRect(204, 244, 76, 20); },
+  bar(x) { x.lineWidth = 11; x.beginPath(); x.roundRect(10, 150, 380, 92, 46); x.stroke(); x.fillRect(56, 174, 11, 44); [[86, 58], [156, 84], [252, 40]].forEach(r => x.fillRect(r[0], 190, r[1], 13)); }
+};
+const COLS = 74, ROWS = 59, words = { ru: { talk: "спроси·", page: "читай·", disc: "музыка·", moon: "тихо·", safe: "моё·", gear: "rust·", cloud: "облако·", bar: "куда·летим·" }, en: { talk: "ask·", page: "read·", disc: "music·", moon: "quiet·", safe: "mine·", gear: "rust·", cloud: "cloud·", bar: "where·to·" } };
+const shapes = {};
+for (const k in draw) {
+  const o = document.createElement("canvas"); o.width = o.height = S; const x = o.getContext("2d", { willReadFrequently: true }); x.fillStyle = "#fff"; x.fillRect(0, 0, S, S); x.fillStyle = x.strokeStyle = "#000"; draw[k](x);
+  const d = x.getImageData(0, 0, S, S).data, cells = [];
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { let sum = 0, n = 0; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const px = ((c + (i + .5) / 4) / COLS * S) | 0, py = ((r + (j + .5) / 4) / ROWS * S) | 0; sum += 255 - d[(py * S + px) * 4]; n++; } const ink = sum / n / 255; if (ink > .24) cells.push([(c + .5) / COLS, (r + .5) / ROWS, .32 + .68 * Math.min(1, ink * 1.2)]); }
+  shapes[k] = cells;
+}
+const N = Math.max(...Object.values(shapes).map(s => s.length));
+
+// ---- the flock
+const cv = $("#sky"), g = cv.getContext("2d"); let W, H, D, phone = false, box = {}, typed = "", ink = 0, target = 0, spin = 0, ptr = null, rest = 0, on = false, last = 0, acc = 0, ready = false, sprites = new Map();
+const flock = Array.from({ length: N }, () => ({ x: 0, y: 0, vx: 0, vy: 0, a: 0, u: 0, v: 0, ta: 0, k: .02 + Math.random() * .035, ch: "a", next: "a", turn: 0, wait: 0 }));
+const SPIN = { disc: .008, gear: .003 };
+function fit() {
+  D = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * D; cv.height = H * D; const wide = W > 820, s = wide ? Math.min(W * .44, H * .8) : Math.min(W * .84, H * .43);
+  phone = !wide; box = wide ? { x: W * .96 - s, y: (H - s) / 2, s } : { x: (W - s) / 2, y: 58, s }; sprites.clear(); wake();
+}
+function fly(k, same) {
+  if (k === now && !same) return; now = k; const cells = shapes[k], word = [...(k === "pigeon" ? (typed.trim() ? typed.trim().toLowerCase().replace(/\s+/g, "·") + (typed.trim().length > 3 ? "·" : "") : "asha") : words[lang][k])];
+  flock.forEach((d, i) => { const c = cells[i % cells.length], extra = i >= cells.length; d.u = c[0]; d.v = c[1]; d.ta = extra ? 0 : c[2]; d.next = word[(extra ? 0 : i) % word.length]; if (d.next !== d.ch) { d.turn = 1; d.wait = Math.hypot(d.u - .6, d.v - .35) * 26 + Math.random() * 8; } });
+  spin = 0; if (still) flock.forEach(d => { d.x = box.x + d.u * box.s; d.y = box.y + d.v * box.s; d.a = d.ta; d.ch = d.next; d.turn = 0; }); wake(320);
+}
+function wake(n = 200) { rest = Math.max(rest, n); if (!on) { on = true; last = 0; requestAnimationFrame(tick); } }
+const sprite = (ch, night) => {
+  const size = Math.max(6, box.s / COLS * 1.62), key = ch + night; let s = sprites.get(key); if (s) return s; s = document.createElement("canvas"); s.width = s.height = Math.ceil(size * 1.6 * D); const q = s.getContext("2d");
+  q.font = `700 ${size * D}px ui-monospace,"SF Mono",Menlo,Consolas,monospace`; q.textAlign = "center"; q.textBaseline = "middle"; q.fillStyle = night ? "#f6f6f4" : "#0b0b0c"; q.fillText(ch, s.width / 2, s.height / 2); s.w = s.width / D; sprites.set(key, s); return s;
+};
+function step() {
+  ink += (target - ink) * .08; if (SPIN[now]) spin += SPIN[now]; const c = Math.cos(spin), n = Math.sin(spin);
+  for (const d of flock) {
+    let u = d.u, v = d.v; if (SPIN[now]) { const a = u - .5, b = v - .5; u = .5 + a * c - b * n; v = .5 + a * n + b * c; }
+    d.vx += (box.x + u * box.s - d.x) * d.k; d.vy += (box.y + v * box.s - d.y) * d.k;
+    if (ptr) { const x = d.x - ptr.x, y = d.y - ptr.y, q = Math.hypot(x, y) || 1, R = Math.max(50, box.s * .15); if (q < R) { const f = (1 - q / R) * 5; d.vx += x / q * f; d.vy += y / q * f; } }
+    d.vx *= .83; d.vy *= .83; d.x += d.vx; d.y += d.vy; d.a += (d.ta - d.a) * .07;
+    if (d.turn) { if (d.wait > 0) d.wait--; else if ((d.turn -= .09) <= 0) { d.turn = 0; d.ch = d.next; } else if (d.turn < .5) d.ch = d.next; }
+  }
+}
+function tick(t) {
+  if (SPIN[now] && !still && !document.hidden) rest = 60; if (--rest <= 0 && !ptr) on = false; else requestAnimationFrame(tick);
+  acc = Math.min(100, acc + t - (last || t)); last = t; if (still) { ink = target; for (const d of flock) { d.x = box.x + d.u * box.s; d.y = box.y + d.v * box.s; } } else while (acc >= 16.6) { step(); acc -= 16.6; }
+  g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H); const night = ink > .5 ? 1 : 0;
+  for (const d of flock) { if (d.a < .03) continue; const s = sprite(d.ch, night), h = d.turn && d.wait <= 0 ? Math.abs(d.turn * 2 - 1) : 1; g.globalAlpha = d.a; g.drawImage(s, d.x - s.w / 2, d.y - s.w / 2 * h, s.w, s.w * h); } g.globalAlpha = 1;
+}
+
+// ---- scrolling: the section nearest the middle decides the shape; others step back
+const parts = all("section").map(e => ({ e, text: e.firstElementChild }));
+function look() {
+  let best = null, near = 1e9;
+  for (const p of parts) { const r = p.e.getBoundingClientRect(), off = (r.top + r.height / 2 - H / 2) / H, d = Math.abs(off); if (d < near) { near = d; best = p.e; } if (!still) p.text.style.opacity = Math.max(0, Math.min(1, phone ? 1.7 - d * 3.6 : 1.7 - d * 2.4)); }
+  // On a phone the picture takes what the words leave.
+  if (phone) { const s = Math.max(120, Math.min(W * .84, H * .46, H - best.firstElementChild.offsetHeight - H * .04 - 72)); if (Math.abs(s - box.s) > 2) { box = { x: (W - s) / 2, y: 54, s }; sprites.clear(); if (still) fly(best.dataset.shape, true); } }
+  const night = best.hasAttribute("data-night"); target = night ? 1 : 0; document.body.classList.toggle("night", night); fly(best.dataset.shape); wake(60);
+}
+addEventListener("scroll", look, { passive: true }); addEventListener("resize", () => { fit(); look(); if (still) fly(now, true); });
+let lost = 0; addEventListener("pointermove", e => { ptr = { x: e.clientX, y: e.clientY }; clearTimeout(lost); lost = setTimeout(() => ptr = null, 1600); wake(); }, { passive: true });
+document.addEventListener("focusin", e => { const p = parts.find(p => p.e.contains(e.target)); if (p) p.text.style.opacity = 1; });
+$("#say").addEventListener("input", e => { typed = e.target.value; fly("pigeon", true); });
+$("#say").addEventListener("keydown", e => { if (e.key === "Enter") e.target.blur(); });
+$("#lang").onclick = () => speak(lang === "en" ? "ru" : "en");
+const show = $("#show"); all(".meet").forEach(b => b.onclick = () => { const f = document.createElement("iframe"); f.src = lang === "en" ? "hello.html#en" : "hello.html"; f.title = "Asha"; $("#stage").replaceChildren(f); show.showModal(); f.onload = () => f.focus(); });
+$("#show button").onclick = () => show.close(); show.addEventListener("close", () => $("#stage").replaceChildren());
+let start = "ru"; try { start = localStorage.getItem("asha-lang") || (/^(ru|uk|be|kk)/.test(navigator.language) ? "ru" : "en"); } catch {}
+fit(); flock.forEach(d => { d.x = box.x + box.s * .5; d.y = box.y + box.s * .4; const a = Math.random() * TAU, v = 4 + Math.random() * 20; d.vx = Math.cos(a) * v; d.vy = Math.sin(a) * v; }); ready = true; if (start === "en") speak("en"); look();
+}
+</script></body></html>
