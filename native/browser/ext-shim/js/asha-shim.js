@@ -1,0 +1,297 @@
+// Asha's extension shim, JavaScript half. Loaded first in an extension's
+// background and pages (see AshaExtShim.patch). It only adds what WebKit
+// doesn't have: a namespace that is already there is left alone. Calls go to
+// Asha through native messaging; Asha's events come back on a native port.
+(() => {
+  'use strict';
+  const g = globalThis;
+  if (g.__ashaShim) return;
+  g.__ashaShim = true;
+
+  const chrome = g.chrome || (g.chrome = {});
+  const browser = g.browser;
+  const APP = 'asha.ext-shim';
+  const runtime = () => (browser && browser.runtime) || chrome.runtime;
+
+  let lastError = null;
+  const setLastError = (error) => {
+    lastError = error ? { message: String((error && error.message) || error) } : null;
+  };
+  if (chrome.runtime && !('lastError' in chrome.runtime)) {
+    try { Object.defineProperty(chrome.runtime, 'lastError', { get: () => lastError, configurable: true }); } catch (_) {}
+  }
+
+  const send = (ns, method, args) => {
+    const rt = runtime();
+    if (!rt || !rt.sendNativeMessage) return Promise.reject(new Error(`${ns}.${method} isn't available in Asha.`));
+    return Promise.resolve(rt.sendNativeMessage(APP, { ns, method, args: JSON.parse(JSON.stringify(args)) }));
+  };
+
+  // Works both ways Chrome does: a callback as the last argument, or a promise.
+  const call = (ns, method, prepare) => (...args) => {
+    const callback = typeof args[args.length - 1] === 'function' ? args.pop() : null;
+    const promise = Promise.resolve(prepare ? prepare(...args) : args).then((ready) => send(ns, method, ready));
+    if (!callback) return promise;
+    promise.then((result) => { setLastError(null); callback(result); },
+                 (error) => { setLastError(error); try { callback(); } finally { setLastError(null); } });
+  };
+  const value = (result) => (...args) => {
+    const callback = typeof args[args.length - 1] === 'function' ? args.pop() : null;
+    const resolved = typeof result === 'function' ? result(...args) : result;
+    if (callback) { setTimeout(() => callback(resolved), 0); return; }
+    return Promise.resolve(resolved);
+  };
+
+  // Events, fired from Asha's native port.
+  const listeners = new Map();
+  let port = null;
+  const openPort = () => {
+    if (port) return;
+    const rt = runtime();
+    if (!rt || !rt.connectNative) return;
+    try {
+      port = rt.connectNative(APP);
+      port.onMessage.addListener((message) => {
+        const set = listeners.get(`${message.ns}.${message.event}`);
+        if (set) for (const fn of [...set]) { try { fn(...(message.args || [])); } catch (e) { console.error(e); } }
+      });
+      port.onDisconnect.addListener(() => { port = null; });
+    } catch (_) { port = null; }
+  };
+  const event = (ns, name, native = true) => {
+    const key = `${ns}.${name}`;
+    if (!listeners.has(key)) listeners.set(key, new Set());
+    const set = listeners.get(key);
+    return {
+      addListener(fn) { set.add(fn); if (native) openPort(); },
+      removeListener(fn) { set.delete(fn); },
+      hasListener(fn) { return set.has(fn); },
+      hasListeners() { return set.size > 0; },
+      _fire(...args) { for (const fn of [...set]) fn(...args); },
+    };
+  };
+  const quiet = (ns, name) => event(ns, name, false);
+
+  const define = (name, build) => {
+    if (chrome[name]) return;
+    const made = build();
+    try { chrome[name] = made; } catch (_) { try { Object.defineProperty(chrome, name, { value: made, configurable: true }); } catch (_) {} }
+    if (browser && !browser[name]) { try { browser[name] = made; } catch (_) {} }
+  };
+
+  // A stub that answers without doing anything, so an extension that only
+  // reads or watches a setting at startup keeps running.
+  const setting = (initial) => ({
+    get: value({ value: initial, levelOfControl: 'controllable_by_this_extension' }),
+    set: value(undefined),
+    clear: value(undefined),
+    onChange: quiet('setting', 'onChange'),
+  });
+
+  // contextMenus is called menus in WebKit.
+  if (!chrome.contextMenus && chrome.menus) { try { chrome.contextMenus = chrome.menus; } catch (_) {} }
+
+  define('notifications', () => ({
+    create: call('notifications', 'create', (id, options) =>
+      typeof id === 'object' && id !== null ? ['', id] : [id || '', options || {}]),
+    update: value(true),
+    clear: call('notifications', 'clear'),
+    getAll: value({}),
+    getPermissionLevel: value('granted'),
+    onClicked: event('notifications', 'onClicked'),
+    onClosed: event('notifications', 'onClosed'),
+    onButtonClicked: event('notifications', 'onButtonClicked'),
+    onShowSettings: quiet('notifications', 'onShowSettings'),
+    onPermissionLevelChanged: quiet('notifications', 'onPermissionLevelChanged'),
+    TemplateType: { BASIC: 'basic', IMAGE: 'image', LIST: 'list', PROGRESS: 'progress' },
+  }));
+
+  // Asha can't fetch a blob: or data: address an extension made, so the data
+  // goes to Asha itself.
+  const toBase64 = async (url) => {
+    const buffer = await (await fetch(url)).arrayBuffer();
+    let text = '';
+    const bytes = new Uint8Array(buffer);
+    for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(text);
+  };
+  define('downloads', () => ({
+    download: call('downloads', 'download', async (options = {}) => {
+      const copy = { ...options };
+      if (/^(blob|data):/.test(copy.url || '')) { copy.dataBase64 = await toBase64(copy.url); delete copy.url; }
+      return [copy];
+    }),
+    search: value([]),
+    pause: value(undefined), resume: value(undefined), cancel: value(undefined),
+    erase: value([]), removeFile: value(undefined), open: value(undefined), show: value(undefined),
+    showDefaultFolder: value(undefined), acceptDanger: value(undefined),
+    getFileIcon: value(undefined), setShelfEnabled: () => {}, setUiOptions: value(undefined),
+    onCreated: event('downloads', 'onCreated'),
+    onChanged: event('downloads', 'onChanged'),
+    onErased: quiet('downloads', 'onErased'),
+    onDeterminingFilename: quiet('downloads', 'onDeterminingFilename'),
+  }));
+
+  define('offscreen', () => ({
+    createDocument: call('offscreen', 'createDocument', (options = {}) => [options]),
+    closeDocument: call('offscreen', 'closeDocument'),
+    hasDocument: call('offscreen', 'hasDocument'),
+    Reason: new Proxy({}, { get: (_, key) => String(key) }),
+  }));
+  if (chrome.runtime && !chrome.runtime.getContexts) {
+    try { chrome.runtime.getContexts = call('runtime', 'getContexts', (filter = {}) => [filter]); } catch (_) {}
+  }
+  if (chrome.runtime && !chrome.runtime.ContextType) {
+    try { chrome.runtime.ContextType = { TAB: 'TAB', POPUP: 'POPUP', BACKGROUND: 'BACKGROUND', OFFSCREEN_DOCUMENT: 'OFFSCREEN_DOCUMENT', SIDE_PANEL: 'SIDE_PANEL' }; } catch (_) {}
+  }
+
+  define('sidePanel', () => {
+    let openOnAction = false;
+    const panel = {
+      setOptions: call('sidePanel', 'setOptions', (options = {}) => [options]),
+      getOptions: value({ enabled: true }),
+      open: call('sidePanel', 'open', (options = {}) => [options]),
+      setPanelBehavior: value(({ openPanelOnActionClick } = {}) => { openOnAction = !!openPanelOnActionClick; }),
+      getPanelBehavior: value(() => ({ openPanelOnActionClick: openOnAction })),
+    };
+    const action = chrome.action || chrome.browserAction;
+    if (action && action.onClicked) action.onClicked.addListener(() => { if (openOnAction) panel.open({}); });
+    return panel;
+  });
+
+  define('userScripts', () => ({
+    register: call('userScripts', 'register', (scripts = []) => [scripts]),
+    update: call('userScripts', 'update', (scripts = []) => [scripts]),
+    unregister: call('userScripts', 'unregister', (filter = {}) => [filter]),
+    getScripts: call('userScripts', 'getScripts', (filter = {}) => [filter]),
+    configureWorld: value(undefined),
+    resetWorldConfiguration: value(undefined),
+    getWorldConfigurations: value([]),
+    execute: () => Promise.reject(new Error('userScripts.execute isn\'t available in Asha.')),
+  }));
+  if (chrome.runtime && !chrome.runtime.onUserScriptMessage) {
+    try { chrome.runtime.onUserScriptMessage = quiet('runtime', 'onUserScriptMessage'); chrome.runtime.onUserScriptConnect = quiet('runtime', 'onUserScriptConnect'); } catch (_) {}
+  }
+
+  define('tts', () => ({
+    speak: call('tts', 'speak', (text, options = {}) => [String(text), Object.fromEntries(Object.entries(options).filter(([, v]) => typeof v !== 'function'))]),
+    stop: call('tts', 'stop'),
+    pause: value(undefined), resume: value(undefined),
+    isSpeaking: value(false),
+    getVoices: call('tts', 'getVoices'),
+    onVoicesChanged: quiet('tts', 'onVoicesChanged'),
+  }));
+
+  define('tabCapture', () => ({
+    capture: (_options, callback) => { setLastError(new Error('Asha can\'t capture a tab\'s audio yet.')); if (callback) callback(null); setLastError(null); },
+    getMediaStreamId: call('tabCapture', 'getMediaStreamId'),
+    getCapturedTabs: value([]),
+    onStatusChanged: quiet('tabCapture', 'onStatusChanged'),
+  }));
+
+  define('idle', () => ({
+    queryState: value('active'), setDetectionInterval: () => {}, getAutoLockDelay: value(0),
+    onStateChanged: quiet('idle', 'onStateChanged'),
+  }));
+
+  define('history', () => ({
+    search: value([]), getVisits: value([]), addUrl: value(undefined), deleteUrl: value(undefined),
+    deleteRange: value(undefined), deleteAll: value(undefined),
+    onVisited: quiet('history', 'onVisited'), onVisitRemoved: quiet('history', 'onVisitRemoved'),
+  }));
+
+  define('bookmarks', () => ({
+    getTree: value([{ id: '0', title: '', children: [{ id: '1', parentId: '0', title: 'Bookmarks Bar', children: [] }, { id: '2', parentId: '0', title: 'Other Bookmarks', children: [] }] }]),
+    get: value([]), getChildren: value([]), getRecent: value([]), getSubTree: value([]), search: value([]),
+    create: value((b = {}) => ({ id: String(Date.now()), ...b })), move: value({}), update: value({}),
+    remove: value(undefined), removeTree: value(undefined),
+    onCreated: quiet('bookmarks', 'onCreated'), onRemoved: quiet('bookmarks', 'onRemoved'),
+    onChanged: quiet('bookmarks', 'onChanged'), onMoved: quiet('bookmarks', 'onMoved'),
+    onChildrenReordered: quiet('bookmarks', 'onChildrenReordered'),
+    onImportBegan: quiet('bookmarks', 'onImportBegan'), onImportEnded: quiet('bookmarks', 'onImportEnded'),
+  }));
+
+  define('topSites', () => ({ get: value([]) }));
+  define('sessions', () => ({
+    getRecentlyClosed: value([]), getDevices: value([]), restore: value(undefined), MAX_SESSION_RESULTS: 25,
+    onChanged: quiet('sessions', 'onChanged'),
+  }));
+  define('management', () => {
+    const self = () => {
+      const m = chrome.runtime && chrome.runtime.getManifest ? chrome.runtime.getManifest() : {};
+      return { id: chrome.runtime && chrome.runtime.id, name: m.name, version: m.version, enabled: true, type: 'extension', installType: 'normal', mayDisable: true, permissions: m.permissions || [], hostPermissions: m.host_permissions || [] };
+    };
+    return {
+      getSelf: value(self), getAll: value(() => [self()]), get: value(self),
+      setEnabled: value(undefined), uninstallSelf: value(undefined),
+      onInstalled: quiet('management', 'onInstalled'), onUninstalled: quiet('management', 'onUninstalled'),
+      onEnabled: quiet('management', 'onEnabled'), onDisabled: quiet('management', 'onDisabled'),
+    };
+  });
+  define('privacy', () => ({
+    network: { networkPredictionEnabled: setting(true), webRTCIPHandlingPolicy: setting('default'), webRTCMultipleRoutesEnabled: setting(true), webRTCNonProxiedUdpEnabled: setting(true) },
+    services: { alternateErrorPagesEnabled: setting(false), autofillEnabled: setting(true), passwordSavingEnabled: setting(true), safeBrowsingEnabled: setting(true), searchSuggestEnabled: setting(true), spellingServiceEnabled: setting(false), translationServiceEnabled: setting(true) },
+    websites: { hyperlinkAuditingEnabled: setting(true), referrersEnabled: setting(true), thirdPartyCookiesAllowed: setting(true), doNotTrackEnabled: setting(false), protectedContentEnabled: setting(true), topicsEnabled: setting(false), fledgeEnabled: setting(false), adMeasurementEnabled: setting(false) },
+  }));
+  define('proxy', () => ({ settings: setting({ mode: 'system' }), onProxyError: quiet('proxy', 'onProxyError') }));
+  define('contentSettings', () => {
+    const one = () => ({ get: value({ setting: 'allow' }), set: value(undefined), clear: value(undefined), getResourceIdentifiers: value([]) });
+    return Object.fromEntries(['cookies', 'images', 'javascript', 'location', 'plugins', 'popups', 'notifications', 'microphone', 'camera', 'automaticDownloads', 'clipboard', 'sound'].map((k) => [k, one()]));
+  });
+  define('fontSettings', () => ({ getFontList: value([]), getFont: value({ fontId: '' }), setFont: value(undefined), clearFont: value(undefined), getDefaultFontSize: value({ pixelSize: 16 }), onFontChanged: quiet('fontSettings', 'onFontChanged') }));
+  define('power', () => ({ requestKeepAwake: () => {}, releaseKeepAwake: () => {} }));
+  define('browsingData', () => {
+    const none = value(undefined);
+    return { remove: none, removeCache: none, removeCookies: none, removeHistory: none, removeLocalStorage: none, removeDownloads: none, removeFormData: none, removePasswords: none, removeIndexedDB: none, removeServiceWorkers: none, removeCacheStorage: none, settings: value({ options: {}, dataToRemove: {}, dataRemovalPermitted: {} }) };
+  });
+  define('declarativeContent', () => {
+    function PageStateMatcher(o) { Object.assign(this, o); }
+    function ShowAction() {}
+    function ShowPageAction() {}
+    function SetIcon(o) { Object.assign(this, o); }
+    function RequestContentScript(o) { Object.assign(this, o); }
+    const rules = { addRules: value(undefined), removeRules: value(undefined), getRules: value([]) };
+    return { PageStateMatcher, ShowAction, ShowPageAction, SetIcon, RequestContentScript, onPageChanged: rules };
+  });
+  define('identity', () => ({
+    getRedirectURL: (path = '') => `https://${chrome.runtime && chrome.runtime.id}.chromiumapp.org/${path}`,
+    getProfileUserInfo: value({ email: '', id: '' }),
+    getAuthToken: (_d, callback) => { setLastError(new Error('Asha has no Google sign-in for extensions.')); if (callback) callback(); setLastError(null); },
+    removeCachedAuthToken: value(undefined), clearAllCachedAuthTokens: value(undefined),
+    launchWebAuthFlow: () => Promise.reject(new Error('identity.launchWebAuthFlow isn\'t available in Asha yet.')),
+    onSignInChanged: quiet('identity', 'onSignInChanged'),
+  }));
+  define('gcm', () => ({ register: value(''), unregister: value(undefined), send: value(''), onMessage: quiet('gcm', 'onMessage'), onMessagesDeleted: quiet('gcm', 'onMessagesDeleted'), onSendError: quiet('gcm', 'onSendError') }));
+  define('instanceID', () => ({ getID: value(''), getToken: value(''), getCreationTime: value(0), deleteID: value(undefined), deleteToken: value(undefined), onTokenRefresh: quiet('instanceID', 'onTokenRefresh') }));
+  define('system', () => ({
+    cpu: { getInfo: value({ numOfProcessors: navigator.hardwareConcurrency || 4, archName: 'arm64', modelName: '', features: [], processors: [] }) },
+    memory: { getInfo: value({ capacity: 0, availableCapacity: 0 }) },
+    display: { getInfo: value([]), onDisplayChanged: quiet('system.display', 'onDisplayChanged') },
+    storage: { getInfo: value([]), onAttached: quiet('system.storage', 'onAttached'), onDetached: quiet('system.storage', 'onDetached') },
+  }));
+  define('search', () => ({ query: value(({ text } = {}) => { if (chrome.tabs) chrome.tabs.create({ url: 'https://www.google.com/search?q=' + encodeURIComponent(text || '') }); }) }));
+  define('readingList', () => ({ addEntry: value(undefined), query: value([]), removeEntry: value(undefined), updateEntry: value(undefined), onEntryAdded: quiet('readingList', 'onEntryAdded'), onEntryRemoved: quiet('readingList', 'onEntryRemoved'), onEntryUpdated: quiet('readingList', 'onEntryUpdated') }));
+  define('pageCapture', () => ({ saveAsMHTML: () => Promise.reject(new Error('pageCapture isn\'t available in Asha.')) }));
+  define('debugger', () => ({ attach: () => Promise.reject(new Error('debugger isn\'t available in Asha.')), detach: value(undefined), sendCommand: () => Promise.reject(new Error('debugger isn\'t available in Asha.')), getTargets: value([]), onEvent: quiet('debugger', 'onEvent'), onDetach: quiet('debugger', 'onDetach') }));
+  define('desktopCapture', () => ({ chooseDesktopMedia: (_s, _t, callback) => { if (typeof _t === 'function') _t(''); else if (callback) callback(''); return 0; }, cancelChooseDesktopMedia: () => {} }));
+  define('ttsEngine', () => ({ onSpeak: quiet('ttsEngine', 'onSpeak'), onStop: quiet('ttsEngine', 'onStop'), onPause: quiet('ttsEngine', 'onPause'), onResume: quiet('ttsEngine', 'onResume') }));
+
+  // storage.session for older WebKit: kept in memory while the background lives.
+  if (chrome.storage && !chrome.storage.session) {
+    const data = {};
+    const pick = (keys) => keys == null ? { ...data } : typeof keys === 'string' ? (keys in data ? { [keys]: data[keys] } : {})
+      : Array.isArray(keys) ? Object.fromEntries(keys.filter((k) => k in data).map((k) => [k, data[k]]))
+      : Object.fromEntries(Object.entries(keys).map(([k, d]) => [k, k in data ? data[k] : d]));
+    try {
+      chrome.storage.session = {
+        get: value((keys) => pick(keys)),
+        set: value((items) => { Object.assign(data, items); }),
+        remove: value((keys) => { for (const k of [].concat(keys)) delete data[k]; }),
+        clear: value(() => { for (const k of Object.keys(data)) delete data[k]; }),
+        setAccessLevel: value(undefined),
+        getBytesInUse: value(0),
+        onChanged: quiet('storage.session', 'onChanged'),
+      };
+    } catch (_) {}
+  }
+})();

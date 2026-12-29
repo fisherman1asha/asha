@@ -1,0 +1,57 @@
+name: Extensions in WebKit
+
+# Runs 20 Chrome extensions in WebKit, with and without native/browser/ext-shim,
+# and checks that each did its job on a test page. The extensions are
+# downloaded here from the Chrome Web Store, never kept in the repository.
+on:
+  push:
+    branches: [ext-shim]
+    paths: ['native/browser/ext-shim/**', '.github/workflows/ext-shim.yml', 'native/browser/build.sh']
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'Run one extension by its key (empty: all)'
+        required: false
+
+jobs:
+  extensions:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Mac and Xcode
+        run: |
+          sw_vers
+          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$latest"
+          xcodebuild -version
+      - name: Run the extensions
+        run: native/browser/ext-shim/tests/run.sh out ${{ github.event.inputs.only }}
+      - name: Report
+        if: always()
+        run: |
+          sw_vers -productVersion > out/macos-version.txt
+          [ -f out/REPORT.md ] && cat out/REPORT.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: extensions-${{ matrix.os }}
+          path: out
+
+  asha-builds:
+    # The shim's Asha half compiles together with the rest of Asha (without CEF).
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode
+        run: |
+          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$latest"
+          xcodebuild -version
+      - name: Build Asha
+        run: native/browser/build.sh 2>&1 | grep -E "error|warning: .*(nearly matches|AshaExt)|Asha Browser.app" ; test -x "Asha Browser.app/Contents/MacOS/AshaBrowser"
