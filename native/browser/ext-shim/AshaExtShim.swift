@@ -570,7 +570,7 @@ final class AshaExtTab: NSObject, WKWebExtensionTab {
         super.init()
         observations = [
             webView.observe(\.url) { [weak self] _, _ in Self.changed(self, .URL) },
-            webView.observe(\.title) { [weak self] _, _ in Self.changed(self, .title) },
+            webView.observe(\.title) { [weak self] _, _ in Self.changed(self, .loading) },
             webView.observe(\.isLoading) { [weak self] _, _ in Self.changed(self, .loading) },
         ]
     }

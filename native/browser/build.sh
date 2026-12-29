@@ -22,6 +22,9 @@ mkdir -p "$RESOURCES_DIR/adblock"
 cp "$SCRIPT_DIR/adblock/rules.json.deflate" "$RESOURCES_DIR/adblock/"
 mkdir -p "$RESOURCES_DIR/chrome"
 cp "$SCRIPT_DIR/chrome/chrome.html" "$SCRIPT_DIR/chrome/chrome.css" "$SCRIPT_DIR/chrome/chrome.js" "$RESOURCES_DIR/chrome/"
+# The JavaScript half of the extension shim, put into each added extension.
+mkdir -p "$RESOURCES_DIR/ext-shim"
+cp "$SCRIPT_DIR/ext-shim/js/asha-shim.js" "$RESOURCES_DIR/ext-shim/"
 # Designs that ship with the browser, listed next to the person's own.
 rm -rf "$RESOURCES_DIR/chrome/designs"
 if [ -d "$SCRIPT_DIR/chrome/designs" ]; then cp -R "$SCRIPT_DIR/chrome/designs" "$RESOURCES_DIR/chrome/"; fi
@@ -54,6 +57,8 @@ else
 fi
 # shellcheck disable=SC2086
 xcrun clang++ $BLINK_FLAGS -c "$SCRIPT_DIR/blink/AshaBlink.mm" -o "$OBJ_DIR/AshaBlink.o"
+# Starts the extension shim at launch (ext-shim/AshaExtShimLoader.m).
+xcrun clang -x objective-c -fobjc-arc -O2 -arch arm64 -mmacosx-version-min=13.0 -c "$SCRIPT_DIR/ext-shim/AshaExtShimLoader.m" -o "$OBJ_DIR/AshaExtShimLoader.o"
 
 # Each file's compiled half is kept, so the next build compiles only what changed.
 SWIFT_DIR="$ROOT_DIR/.asha-build/swift"
@@ -62,9 +67,10 @@ python3 - "$SCRIPT_DIR" "$SWIFT_DIR" <<'PY'
 import json, os, sys
 source, out = sys.argv[1:]
 files = {"": {"swift-dependencies": out + "/AshaBrowser.swiftdeps"}}
-for name in sorted(os.listdir(source)):
+names = sorted(os.listdir(source)) + ["ext-shim/" + n for n in sorted(os.listdir(source + "/ext-shim"))]
+for name in names:
     if name.endswith(".swift"):
-        base = out + "/" + name[:-6]
+        base = out + "/" + name[:-6].replace("/", "-")
         files[source + "/" + name] = {"object": base + ".o", "swift-dependencies": base + ".swiftdeps", "dependencies": base + ".d"}
 text = json.dumps(files, indent=1)
 path = out + "/files.json"
@@ -150,6 +156,8 @@ xcrun swiftc \
   "$SCRIPT_DIR/AshaMigration.swift" \
   "$SCRIPT_DIR/AshaReset.swift" \
   "$SCRIPT_DIR/AshaShortcuts.swift" \
+  "$SCRIPT_DIR/ext-shim/AshaExtShim.swift" \
+  "$SCRIPT_DIR/ext-shim/AshaExtShimAsha.swift" \
   -O \
   -target arm64-apple-macos13.0 \
   -framework AppKit \
@@ -163,9 +171,10 @@ xcrun swiftc \
   -framework AVFoundation \
   -framework CoreAudio \
   -framework AudioToolbox \
+  -framework UserNotifications \
   -Xlinker -weak_framework -Xlinker Translation \
   -import-objc-header "$SCRIPT_DIR/blink/AshaBlink.h" \
-  "$OBJ_DIR/AshaBlink.o" $BLINK_LINK -lc++ \
+  "$OBJ_DIR/AshaBlink.o" "$OBJ_DIR/AshaExtShimLoader.o" $BLINK_LINK -lc++ \
   -o "$MACOS_DIR/AshaBrowser"
 
 if [ "$HAS_CEF" = 1 ]; then
