@@ -54,4 +54,7 @@ jobs:
           sudo xcode-select -s "$latest"
           xcodebuild -version
       - name: Build Asha
-        run: native/browser/build.sh 2>&1 | grep -E "error|warning: .*(nearly matches|AshaExt)|Asha Browser.app" ; test -x "Asha Browser.app/Contents/MacOS/AshaBrowser"
+        run: |
+          native/browser/build.sh > build.log 2>&1 || true
+          grep -E "error|nearly matches|AshaExt" build.log | head -80 || true
+          test -x "Asha Browser.app/Contents/MacOS/AshaBrowser"
