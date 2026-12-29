@@ -9,7 +9,9 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-:root{color-scheme:light;--bg:#fff;--ink:#0b0b0c;--dim:#6d6d73}
+:root{color-scheme:light dark;--bg:#fff;--ink:#0b0b0c;--dim:#6d6d73}
+/* A dark Mac gets the whole page dark; the night parts are darker still. */
+@media(prefers-color-scheme:dark){:root{--bg:#1a1a1d;--ink:#f6f6f4;--dim:#a2a2a8}}
 body.night{--bg:#0b0b0c;--ink:#f6f6f4;--dim:#a2a2a8}
 *{box-sizing:border-box;margin:0;min-width:0}
 html{scroll-behavior:smooth}
@@ -122,9 +124,9 @@ header a{font-weight:700;font-size:22px;letter-spacing:-.04em;text-decoration:no
 </main>
 
 <style>
-dialog{border:0;padding:0;margin:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;background:#fff}
+dialog{border:0;padding:0;margin:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;background:var(--page)}:root{--page:#fff;--on:#0b0b0c}@media(prefers-color-scheme:dark){:root{--page:#0b0b0c;--on:#f6f6f4}}
 dialog iframe{width:100%;height:100%;border:0;display:block}
-dialog button{position:absolute;left:14px;top:14px;z-index:2;font:inherit;font-size:15px;color:#0b0b0c;background:#fff;border:0;min-height:44px;padding:0 12px;cursor:pointer}
+dialog button{position:absolute;left:14px;top:14px;z-index:2;font:inherit;font-size:15px;color:var(--on);background:var(--page);border:0;min-height:44px;padding:0 12px;cursor:pointer}
 </style>
 <dialog id="show" aria-label="First launch of Asha"><button type="button" data-t="back">← back</button><div id="stage" style="height:100%"></div></dialog>
 
@@ -171,7 +173,8 @@ for (const k in draw) {
 const N = Math.max(...Object.values(shapes).map(s => s.length));
 
 // ---- the flock
-const cv = $("#sky"), g = cv.getContext("2d"); let W, H, D, phone = false, box = {}, typed = "", ink = 0, target = 0, spin = 0, ptr = null, pull = null, rest = 0, on = false, last = 0, acc = 0, ready = false, sprites = new Map();
+const darkMac = matchMedia("(prefers-color-scheme:dark)"); darkMac.addEventListener("change", () => look());
+const cv = $("#sky"), g = cv.getContext("2d"); let W, H, D, phone = false, box = {}, typed = "", ink = darkMac.matches ? 1 : 0, target = ink, spin = 0, ptr = null, pull = null, rest = 0, on = false, last = 0, acc = 0, ready = false, sprites = new Map();
 const flock = Array.from({ length: N }, () => ({ x: 0, y: 0, vx: 0, vy: 0, a: 0, u: 0, v: 0, ta: 0, k: .02 + Math.random() * .035, ch: "a", next: "a", turn: 0, wait: 0 }));
 const SPIN = { disc: .008, gear: .003 };
 function fit() {
@@ -214,7 +217,7 @@ function look() {
   for (const p of parts) { const r = p.e.getBoundingClientRect(), off = (r.top + r.height / 2 - H / 2) / H, d = Math.abs(off); if (d < near) { near = d; best = p.e; } if (!still) p.text.style.opacity = Math.max(0, Math.min(1, phone ? 1.7 - d * 3.6 : 1.7 - d * 2.4)); }
   // On a phone the picture takes what the words leave.
   if (phone) { const s = Math.max(120, Math.min(W * .84, H * .46, H - best.firstElementChild.offsetHeight - H * .04 - 72)); if (Math.abs(s - box.s) > 2) { box = { x: (W - s) / 2, y: 54, s }; sprites.clear(); if (still) fly(best.dataset.shape, true); } }
-  const night = best.hasAttribute("data-night"); target = night ? 1 : 0; document.body.classList.toggle("night", night); fly(best.dataset.shape); wake(60);
+  const night = best.hasAttribute("data-night"); target = night || darkMac.matches ? 1 : 0; document.body.classList.toggle("night", night); fly(best.dataset.shape); wake(60);
 }
 addEventListener("scroll", look, { passive: true }); addEventListener("resize", () => { fit(); look(); if (still) fly(now, true); });
 let lost = 0; addEventListener("pointermove", e => { ptr = { x: e.clientX, y: e.clientY }; clearTimeout(lost); lost = setTimeout(() => ptr = null, 1600); wake(); }, { passive: true });
