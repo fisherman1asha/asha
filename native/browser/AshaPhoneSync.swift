@@ -115,6 +115,35 @@ final class AshaPhoneChat {
     private var answerText = ""
     private var answerTurn: Int?
     private var lastSave = Date.distantPast
+    // Questions that came straight from the iPhone (AshaPairMac), and those already had.
+    private var queue: [AshaPhoneRequest] = []
+    private var taken: [UUID] = []
+    private var turn = 0
+    // While the iPhone watches, the answer is passed on as it is written.
+    var isWatched = false
+    static let changed = Notification.Name("AshaPhoneChatChanged")
+    var answeringNow: [UUID] { (record.map { [$0.id] } ?? []) + queue.map(\.chat) }
+
+    func ask(_ request: AshaPhoneRequest) {
+        guard !taken.contains(request.id) else { return }
+        taken = Array((taken + [request.id]).suffix(200))
+        queue.append(request)
+        next()
+        NotificationCenter.default.post(name: Self.changed, object: nil)
+    }
+
+    func stopAnswer(_ chat: UUID) {
+        queue.removeAll { $0.chat == chat }
+        guard record?.id == chat, let run else { return }
+        run.stop()
+        keep(.failure, ashaText("Stopped."))
+        finish()
+    }
+
+    private func next() {
+        guard run == nil, !queue.isEmpty else { return }
+        answer(queue.removeFirst())
+    }
 
     static var requests: URL { AshaChatHistory.folder.appendingPathComponent("Requests", isDirectory: true) }
     static var answering: URL { AshaChatHistory.folder.appendingPathComponent("Answering.json") }
@@ -176,8 +205,14 @@ final class AshaPhoneChat {
         answerTurn = nil
         setAnswering(request.chat)
         let prompt = before + text + "\n\n(Sent from the user's iPhone through Asha. They see your answer as plain text on the phone, not the browser on this Mac.)"
+        turn += 1
+        let mine = turn
         do {
-            run = try AshaChatRun(backend: backend, prompt: prompt, session: record.session, tab: nil) { [weak self] event in self?.handle(event) }
+            run = try AshaChatRun(backend: backend, prompt: prompt, session: record.session, tab: nil) { [weak self] event in
+                // What a stopped run still has to say goes nowhere.
+                guard let self, self.turn == mine, self.run != nil else { return }
+                self.handle(event)
+            }
         } catch {
             keep(.failure, ashaText("The agent didn't start: %@", error.localizedDescription))
             finish()
@@ -199,7 +234,7 @@ final class AshaPhoneChat {
                 answerTurn = (record?.turns.count ?? 1) - 1
             }
             // The answer reaches the phone as it is written, a few times a second at most.
-            if Date().timeIntervalSince(lastSave) > 1.5 { save() }
+            if Date().timeIntervalSince(lastSave) > (isWatched ? 0.4 : 1.5) { save() }
         case let .step(tool):
             answerTurn = nil
             answerText = ""
@@ -230,10 +265,15 @@ final class AshaPhoneChat {
         run = nil
         record = nil
         setAnswering(nil)
-        DispatchQueue.main.async { [weak self] in self?.poll() }
+        NotificationCenter.default.post(name: Self.changed, object: nil)
+        DispatchQueue.main.async { [weak self] in
+            self?.next()
+            if AshaPhoneSync.isOn { self?.poll() }
+        }
     }
 
     private func setAnswering(_ chat: UUID?) {
+        guard AshaPhoneSync.isOn else { return }
         let ids = chat.map { [$0.uuidString] } ?? []
         try? JSONSerialization.data(withJSONObject: ids).write(to: Self.answering, options: .atomic)
     }

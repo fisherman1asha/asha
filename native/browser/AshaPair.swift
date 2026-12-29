@@ -135,6 +135,37 @@ struct AshaPairPack: Codable, Equatable {
     // Passwords travel only when the iPhone's owner asks, after Face ID.
     var wantsLogins = false
     var logins: [AshaPairLogin] = []
+    // A line kept open for the chat; nothing else travels on it.
+    var talk: AshaPairTalk?
+}
+
+// The chat with the Mac's pigeon, both ways: the iPhone asks, the Mac sends each
+// conversation that changed, as the answer is being written.
+struct AshaPairTurn: Codable, Equatable {
+    var kind: String
+    var text: String
+}
+
+struct AshaPairChat: Codable, Equatable {
+    var id: UUID
+    var title: String
+    var updated: Date
+    var turns: [AshaPairTurn]
+}
+
+struct AshaPairAsk: Codable, Equatable {
+    var id = UUID()
+    var chat: UUID
+    var text: String
+}
+
+struct AshaPairTalk: Codable, Equatable {
+    var asks: [AshaPairAsk] = []
+    var stop: UUID?
+    var chats: [AshaPairChat] = []
+    var answering: [UUID] = []
+    // Questions the Mac has, so the iPhone needn't send them again.
+    var taken: [UUID] = []
 }
 
 // What was deleted from this device's history, so that the other's copy doesn't bring it back.

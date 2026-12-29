@@ -57,6 +57,7 @@ final class AshaPairMac {
 
     func disconnect() {
         close(door)
+        talker?.cancel()
         door = nil
         AshaPairing.keep(nil)
         UserDefaults.standard.removeObject(forKey: Self.nameKey)
@@ -92,17 +93,27 @@ final class AshaPairMac {
         lines[id] = connection
         connection.stateUpdateHandler = { [weak self] state in
             switch state {
-            case .failed, .cancelled: self?.lines[id] = nil
+            case .failed, .cancelled:
+                self?.lines[id] = nil
+                if connection === self?.talker { self?.endTalk() }
             case .waiting: connection.cancel()
             default: break
             }
         }
         // Reading passwords may wait for the keychain's own question.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 180) { [weak connection] in connection?.cancel() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 180) { [weak self, weak connection] in
+            guard let connection, connection !== self?.talker else { return }
+            connection.cancel()
+        }
         connection.start(queue: .main)
         // Only a device with the key gets as far as sending anything.
         AshaPairLine.receive(on: connection) { [weak self] pack in
             guard let self, let pack, pack.version == 1 else { return connection.cancel() }
+            if let talk = pack.talk {
+                // Only an iPhone that is connected already; a new one syncs first.
+                guard door === self.door else { return connection.cancel() }
+                return self.startTalk(connection, talk)
+            }
             self.answer(pack) { answer in
                 AshaPairLine.send(answer, on: connection) { sent in
                     if sent { self.finished(door) }
@@ -111,6 +122,86 @@ final class AshaPairMac {
                 }
             }
         }
+    }
+
+    // MARK: The chat
+
+    // The line of the iPhone that has the chat open, and what it has been sent.
+    private var talker: NWConnection?
+    private var told: [UUID: Int] = [:]
+    private var taken: [UUID] = []
+    private var pushing = false
+    private var watchers: [NSObjectProtocol] = []
+
+    private func startTalk(_ connection: NWConnection, _ first: AshaPairTalk) {
+        // One phone, one line: an old one may be a phone that went to sleep.
+        let old = talker
+        talker = connection
+        old?.cancel()
+        told = [:]
+        taken = []
+        AshaPhoneChat.shared.isWatched = true
+        if watchers.isEmpty {
+            watchers = [AshaChatHistory.changed, AshaPhoneChat.changed].map {
+                NotificationCenter.default.addObserver(forName: $0, object: nil, queue: .main) { [weak self] _ in self?.pushSoon() }
+            }
+        }
+        heard(first)
+        push()
+        listen(connection)
+    }
+
+    private func endTalk() {
+        talker = nil
+        AshaPhoneChat.shared.isWatched = false
+        watchers.forEach(NotificationCenter.default.removeObserver)
+        watchers = []
+    }
+
+    private func listen(_ connection: NWConnection) {
+        AshaPairLine.receive(on: connection) { [weak self] pack in
+            guard let self, connection === self.talker, let talk = pack?.talk else { return connection.cancel() }
+            self.heard(talk)
+            self.pushSoon()
+            self.listen(connection)
+        }
+    }
+
+    private func heard(_ talk: AshaPairTalk) {
+        for ask in talk.asks where !ask.text.isEmpty {
+            taken.append(ask.id)
+            AshaPhoneChat.shared.ask(AshaPhoneRequest(id: ask.id, chat: ask.chat, text: ask.text, date: Date()))
+        }
+        if let chat = talk.stop { AshaPhoneChat.shared.stopAnswer(chat) }
+    }
+
+    private func pushSoon() {
+        guard !pushing, talker != nil else { return }
+        pushing = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in self?.push() }
+    }
+
+    private func push() {
+        pushing = false
+        guard let talker else { return }
+        var talk = AshaPairTalk()
+        for record in AshaChatHistory.load() {
+            // The file keeps whole seconds, and an answer changes faster than that.
+            var hasher = Hasher()
+            hasher.combine(record.updated)
+            hasher.combine(record.title)
+            for turn in record.turns { hasher.combine(turn.kind.rawValue); hasher.combine(turn.text) }
+            let mark = hasher.finalize()
+            guard told[record.id] != mark else { continue }
+            told[record.id] = mark
+            talk.chats.append(AshaPairChat(id: record.id, title: record.title, updated: record.updated,
+                                           turns: record.turns.map { AshaPairTurn(kind: $0.kind.rawValue, text: $0.text) }))
+        }
+        talk.answering = AshaPhoneChat.shared.answeringNow
+        talk.taken = taken
+        var pack = AshaPairPack()
+        pack.talk = talk
+        AshaPairLine.send(pack, on: talker) { sent in if !sent { talker.cancel() } }
     }
 
     private func finished(_ door: Door) {

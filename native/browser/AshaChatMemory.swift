@@ -96,7 +96,10 @@ enum AshaChatHistory {
         guard let data = try? encoder.encode(records) else { return }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try? data.write(to: file, options: .atomic)
+        NotificationCenter.default.post(name: changed, object: nil)
     }
+
+    static let changed = Notification.Name("AshaChatHistoryChanged")
 
     static func forget() { try? FileManager.default.removeItem(at: file) }
 }
