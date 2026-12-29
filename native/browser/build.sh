@@ -55,7 +55,26 @@ fi
 # shellcheck disable=SC2086
 xcrun clang++ $BLINK_FLAGS -c "$SCRIPT_DIR/blink/AshaBlink.mm" -o "$OBJ_DIR/AshaBlink.o"
 
+# Each file's compiled half is kept, so the next build compiles only what changed.
+SWIFT_DIR="$ROOT_DIR/.asha-build/swift"
+mkdir -p "$SWIFT_DIR"
+python3 - "$SCRIPT_DIR" "$SWIFT_DIR" <<'PY'
+import json, os, sys
+source, out = sys.argv[1:]
+files = {"": {"swift-dependencies": out + "/AshaBrowser.swiftdeps"}}
+for name in sorted(os.listdir(source)):
+    if name.endswith(".swift"):
+        base = out + "/" + name[:-6]
+        files[source + "/" + name] = {"object": base + ".o", "swift-dependencies": base + ".swiftdeps", "dependencies": base + ".d"}
+text = json.dumps(files, indent=1)
+path = out + "/files.json"
+# Left alone when nothing changed: a new map would mean a full build.
+if not os.path.exists(path) or open(path).read() != text:
+    open(path, "w").write(text)
+PY
+
 xcrun swiftc \
+  -incremental -output-file-map "$SWIFT_DIR/files.json" -module-name AshaBrowser \
   "$SCRIPT_DIR/AshaBrowser.swift" \
   "$SCRIPT_DIR/AshaTheme.swift" \
   "$SCRIPT_DIR/AshaPopup.swift" \
