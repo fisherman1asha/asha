@@ -385,7 +385,9 @@ final class AshaAddressSuggestionsController {
 
     func hide() {
         rows = []
-        guard let panel, panel.isVisible else { return }
+        // Even when it can't be seen: macOS takes it off the screen itself when another app
+        // comes to the front, and puts back a list that wasn't closed then.
+        guard let panel else { return }
         panel.parent?.removeChildWindow(panel)
         panel.orderOut(nil)
     }
