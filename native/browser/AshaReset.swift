@@ -49,7 +49,10 @@ enum AshaReset {
 
     static func eraseFiles(library: URL, identifier: String, trash: (URL) throws -> Void) {
         let files = FileManager.default
-        let profile = library.appendingPathComponent("Application Support/Asha Browser", isDirectory: true)
+        let inside = library.appendingPathComponent("Application Support/Asha Browser", isDirectory: true)
+        // Usually a link to ~/Asha; the folder it leads to is the one to empty.
+        let profile = inside.resolvingSymlinksInPath()
+        defer { if (try? files.destinationOfSymbolicLink(atPath: inside.path)) != nil, !files.fileExists(atPath: inside.path) { try? files.removeItem(at: inside) } }
         for name in (try? files.contentsOfDirectory(atPath: profile.path)) ?? []
         where AshaUserFolder.ashaOwn.contains(name.lowercased()) && name.lowercased() != "extensions" {
             // A link is removed as a link; the folder it leads to is left alone.

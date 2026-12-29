@@ -185,7 +185,7 @@ final class AshaShortcuts {
     init(folder: URL? = nil) {
         self.folder = folder
             ?? ProcessInfo.processInfo.environment["ASHA_SUPPORT_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
-            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Asha Browser", isDirectory: true)
+            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Asha Browser", isDirectory: true).resolvingSymlinksInPath()
     }
 
     // Marks a menu item as an action the file can change. Hidden items with
@@ -273,6 +273,12 @@ final class AshaShortcuts {
             }
         }
         actions[index].alternates = alternates
+    }
+
+    func isTaken(_ combo: AshaKeyCombo) -> Bool {
+        actions.contains { action in
+            ([action.item] + action.alternates).contains { $0.keyEquivalent == combo.key && $0.keyEquivalentModifierMask.intersection(AshaKeyCombo.usedModifiers) == combo.modifiers }
+        }
     }
 
     // The item a key press belongs to, for keys WebKit takes before the menu.

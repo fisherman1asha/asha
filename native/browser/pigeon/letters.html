@@ -68,6 +68,7 @@ const T = {
     no: s => `macos не пускает меня в ${s}. позже: файл → импорт из другого браузера.`, zero: s => `в ${s} пусто. даже крошек нет.`, eat: s => `клюю ${s}…`,
     stay: "мне остаться?", yes: "да", yes2: "конечно да", leave: "нет", stays: "правильно.", leaves: "ладно. но я запомнил. вернуть меня можно в browser://flags.",
     keys: [["⌘L", "адрес"], ["⌘K", "все команды"], ["⇧⌘R", "читать без мусора"]], done: "готово. гугл не в курсе.", go: "лети", where: n => n ? `куда летим, ${n}?` : "куда летим?",
+    late: [(n, t) => `уже ${t}. может, на сегодня хватит${n}?`, n => `пора баиньки${n}`, n => `голубь уже спит. и ты ложись${n}`],
     home: "печатай что угодно, голубь соберётся из твоих слов", opened: "в настоящей Asha тут откроется сайт",
     google: "не знаю такого.", sudo: "ты и так тут главный.", coo: "курлык.", what: "не понял. выбери из списка." },
   en: { skip: "skip", hi: "hi. i'm the pigeon.", lives: "i live in this browser. rent-free.", duck: "search here is duckduckgo, not google.", away: t => `report, ${t}`, quiet: t => `checked at ${t}. all quiet.`, watch: "what should i watch?", sample: "a sample report", samples: ["github: someone answered your question", "kyiv — paris tickets got cheaper: 89 € → 71 €", "google didn't call"], name: "what's your name?", look: n => `${n}. look what i'm made of now.`,
@@ -76,6 +77,7 @@ const T = {
     no: s => `macos won't let me into ${s}. later: file → import from another browser.`, zero: s => `${s} is empty. not even crumbs.`, eat: s => `pecking at ${s}…`,
     stay: "should i stay?", yes: "yes", yes2: "obviously yes", leave: "no", stays: "correct.", leaves: "fine. i'll remember this. browser://flags brings me back.",
     keys: [["⌘L", "address"], ["⌘K", "every command"], ["⇧⌘R", "read without the junk"]], done: "done. google doesn't know.", go: "fly", where: n => n ? `where to, ${n}?` : "where to?",
+    late: [(n, t) => `it's ${t}. enough for today${n}?`, n => `time for bed${n}`, n => `the pigeon is asleep. you should be too${n}`],
     home: "type anything, the pigeon rebuilds itself from your words", opened: "in the real Asha a site opens here",
     google: "never heard of it.", sudo: "you're already in charge here.", coo: "coo.", what: "didn't get that. pick one from the list." }
 };
@@ -119,7 +121,7 @@ async function look() {
     for (let y = r * ch | 0; y < (r + 1) * ch; y += 2) for (let q = c * cw | 0; q < (c + 1) * cw; q += 2) { sum += 255 - d[(Math.min(599, y) * 600 + Math.min(599, q)) * 4]; n++; }
     const ink = sum / n / 255; if (ink < .2) continue;
     const u = (c + .5) / COLS, v = (r + .5) / rows;
-    cells.push({ u, v, ink, lens: x.isPointInPath(lens, u * 100, v * 100), beak: x.isPointInPath(beak, u * 100, v * 100) });
+    cells.push({ u, v, x: u, y: v, ink, lens: x.isPointInPath(lens, u * 100, v * 100), beak: x.isPointInPath(beak, u * 100, v * 100) });
   }
 }
 const sprite = ch => {
@@ -139,18 +141,29 @@ function respell(to) {
   dots.forEach((d, i) => { d.next = l[i % l.length]; d.wait = Math.hypot(d.c.u - .72, d.c.v - .34) * 70 + Math.random() * 8; d.turn = 1; if (still) { d.ch = d.next; d.turn = d.wait = 0; } });
 }
 const wave = (u = .72, v = .34, p = 5) => { if (!still) waves.push({ u, v, r: 0, p }); };
+// ---- late at night he gets sleepy: the light goes down, his head drops, a few z's go up.
+// Typing wakes him.
+let late = 0, zs = [];
+const hourly = h => setup.bedtime === false ? 0 : h === 23 ? 1 : h < 2 ? 2 : h < 6 ? 3 : 0, DUSK = [1, .84, .62, .42], NOD = [0, 0, .1, .2];
+const nod = () => typing ? 0 : NOD[late], dusk = () => typing ? 1 : DUSK[late];
+function pose() {
+  const a = nod(); for (const c of cells) { const q = a * Math.max(0, Math.min(1, (.7 - c.v) / .14)), du = c.u - .5, dv = c.v - .7; c.x = .5 + du * Math.cos(q) - dv * Math.sin(q); c.y = .7 + du * Math.sin(q) + dv * Math.cos(q); }
+}
+function snore() { if (late < 2 || typing || still || document.hidden) return; for (let i = 0; i < late; i++) zs.push({ t: -i * .3, x: box.x + box.s * (.7 + i * .045), y: box.y + box.s * .2, s: 15 + i * 5 }); wake(60); }
 // The start page is open all day, so it draws only while something moves.
-let clock = 0, last = 0, acc = 0, rest = 0, running = false;
+let glow = 1, clock = 0, last = 0, acc = 0, rest = 0, running = false;
 function wake(frames = 240) { rest = Math.max(rest, frames); if (!running) { running = true; last = 0; requestAnimationFrame(draw); } }
 function step() {
   clock++; talk *= .9;
   if (clock % 300 === 200 && shape !== "home") sweep = 0; if (sweep >= 0 && (sweep += .02) > 1.6) sweep = -1;
+  zs = zs.filter(z => { if ((z.t += .0055) > 0) { z.y -= .42; z.x += .16 + Math.sin(z.t * 12) * .3; } return z.t < 1; });
+  glow += ((shape === "home" ? dusk() : 1) - glow) * .05;
   waves = waves.filter(w => (w.r += .035) < 1.5);
   const bob = shape === "home" ? 0 : Math.sin(clock / 48) * .004, open = talk * (.5 + .5 * Math.sin(clock * .55)) * .022;
   for (const d of dots) {
     let tx, ty;
     if (shape === "bar") { tx = d.bx; ty = d.by; }
-    else { const head = d.c.v < .68 ? 1 : 0; tx = box.x + d.c.u * box.s; ty = box.y + (d.c.v + bob * head + (d.c.beak ? open : 0)) * box.s; }
+    else { const head = d.c.v < .68 ? 1 : 0; tx = box.x + d.c.x * box.s; ty = box.y + (d.c.y + bob * head + (d.c.beak ? open : 0)) * box.s; }
     const k = shape === "bar" ? .05 : d.k;
     d.vx += (tx - d.x) * k; d.vy += (ty - d.y) * k;
     if (shape !== "bar") for (const w of waves) { const du = d.c.u - w.u, dv = d.c.v - w.v, q = Math.hypot(du, dv) || 1, e = 1 - Math.abs(q - w.r) / .07; if (e > 0) { d.vx += du / q * e * w.p * .16; d.vy += dv / q * e * w.p * .16; } }
@@ -162,18 +175,19 @@ function step() {
   crumbs = crumbs.filter(b => { if (b.wait-- > 0) return true; b.t += .018; const e = b.t * b.t; b.x = b.sx + (mx - b.sx) * e; b.y = b.sy + (my - b.sy) * e + Math.sin(b.t * 9 + b.sy) * 14 * (1 - b.t); if (b.t >= 1) { talk = Math.max(talk, .9); if (Math.random() < .25) wave(.8, .35, 2.5); return false; } return true; });
 }
 function draw(now) {
-  if (shape === "home" && !ptr && !waves.length && --rest <= 0) running = false; else requestAnimationFrame(draw);
+  if (shape === "home" && !ptr && !waves.length && !zs.length && --rest <= 0) running = false; else requestAnimationFrame(draw);
   acc = Math.min(100, acc + now - (last || now)); last = now;
-  if (still) { for (const d of dots) { d.x = shape === "bar" ? d.bx : box.x + d.c.u * box.s; d.y = shape === "bar" ? d.by : box.y + d.c.v * box.s; } acc = 0; } else while (acc >= 16.6) { step(); acc -= 16.6; }
+  if (still) { for (const d of dots) { d.x = shape === "bar" ? d.bx : box.x + d.c.x * box.s; d.y = shape === "bar" ? d.by : box.y + d.c.y * box.s; } acc = 0; } else while (acc >= 16.6) { step(); acc -= 16.6; }
   g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H);
   for (const d of dots) {
     const s = sprite(d.ch); let a = shape === "bar" ? 1 : .3 + .7 * Math.min(1, d.c.ink * 1.25);
     if (d.c.lens && sweep >= 0) { const q = Math.abs(d.c.u + d.c.v * .5 - (.5 + sweep * .4)); if (q < .035) a *= .08; }
-    if (fade < 1) a *= fade; g.globalAlpha = a;
+    if (fade < 1) a *= fade; if (shape === "home") a *= still ? dusk() : glow; g.globalAlpha = a;
     if (d.turn && d.wait <= 0) { const h = Math.abs(d.turn * 2 - 1); g.drawImage(s, d.x - s.w / 2, d.y - s.w / 2 * h, s.w, s.w * h); } else g.drawImage(s, d.x - s.w / 2, d.y - s.w / 2, s.w, s.w);
   }
   g.fillStyle = inkOf(); g.font = '600 13px ui-monospace,Menlo,Consolas,monospace';
   for (const b of crumbs) if (b.wait <= 0) { g.globalAlpha = Math.min(1, b.t * 6); g.fillText(b.text, b.x, b.y); }
+  g.fillStyle = inkOf(); for (const z of zs) if (z.t > 0) { g.globalAlpha = Math.sin(z.t * Math.PI) * .75; g.font = `700 ${z.s + z.t * 12}px ui-monospace,Menlo,Consolas,monospace`; g.fillText("z", z.x, z.y); }
   g.globalAlpha = 1;
 }
 let fade = 1;
@@ -304,16 +318,18 @@ const resettle = () => { place(); wake(); };
 let typing = "", minute = 0;
 const time = () => new Date().toTimeString().slice(0, 5) + " ";
 async function home() {
-  shape = "home"; ended = true; fade = 1; $("skip").hidden = true; $("boot").style.display = "none"; word = time(); place();
+  shape = "home"; ended = true; fade = 1; $("skip").hidden = true; $("boot").style.display = "none"; word = time(); late = hourly(new Date().getHours()); typing = ""; zs = []; pose(); glow = dusk(); place();
   // Gathers from close by, so a new tab is never kept waiting.
-  const l = letters(); dots = cells.map((c, i) => ({ c, ch: l[i % l.length], x: box.x + c.u * box.s + (Math.random() - .5) * 260, y: box.y + c.v * box.s + (Math.random() - .5) * 260, vx: 0, vy: 0, k: .05 + Math.random() * .05, turn: 0, wait: 0 }));
+  const l = letters(); dots = cells.map((c, i) => ({ c, ch: l[i % l.length], x: box.x + c.x * box.s + (Math.random() - .5) * 260, y: box.y + c.y * box.s + (Math.random() - .5) * 260, vx: 0, vy: 0, k: .05 + Math.random() * .05, turn: 0, wait: 0 }));
   $("bar").className = ""; $("home").className = "on"; $("go").value = ""; $("hint").textContent = host ? "" : L.home; type(""); sweep = 0; report(host ? setup.report : { kind: "lines", sample: true, fresh: true, lines: L.samples }); wake();
-  clearInterval(minute); minute = setInterval(() => { if (!typing && word !== time()) { respell(time()); wake(); } }, 1000);
+  clearInterval(minute); let beat = 0; minute = setInterval(() => { const now = hourly(new Date().getHours()); if (now !== late) { late = now; pose(); if (!typing) type(""); wake(); } if (++beat % 14 === 3) snore(); if (!typing && word !== time()) { respell(time()); wake(); } }, 1000);
 }
+const greet = () => { const n = name || setup.name || ""; return late ? L.late[late - 1](n && ", " + n, time().trim()) : L.where(n); };
 function type(text) {
   // Asha sends the rest of the address it would complete, shown dim after the caret.
-  const rest = text?.rest || ""; text = String(text?.text ?? text ?? "").slice(0, 200); const t = $("typed"), had = typing; typing = text; t.textContent = text || " " + L.where(name || setup.name || ""); t.className = text ? "" : "dim"; $("ghost").textContent = text ? rest : "";
+  const rest = text?.rest || ""; text = String(text?.text ?? text ?? "").slice(0, 200); const t = $("typed"), had = typing; typing = text; t.textContent = text || " " + greet(); t.className = text ? "" : "dim"; $("ghost").textContent = text ? rest : "";
   $("hc").style.order = text ? 1 : 0; $("hc").style.width = text ? "2px" : ""; $("ghost").style.order = 2;
+  if (!text !== !had) { zs = []; pose(); wake(); }
   if (shape === "home" && text.trim() !== had.trim()) { respell(text.trim() || time()); if (text) wave(.72, .34, 1.6); wake(); }
 }
 $("go").addEventListener("input", e => type(e.target.value));

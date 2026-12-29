@@ -54,10 +54,13 @@ enum AshaCommandMatcher {
             let head = query[..<space].lowercased()
             let argument = query[query.index(after: space)...].trimmingCharacters(in: .whitespaces)
             if !argument.isEmpty, let command = commands.first(where: { $0.keyword?.lowercased() == head }) {
-                return (AshaCommandMatch(command: command, argument: argument), [])
+                let match = AshaCommandMatch(command: command, argument: argument)
+                // These words begin ordinary searches too ("new iphone", "find my mac"):
+                // Return searches, and the command waits in the list. After ">" it comes first.
+                return ["open", "new", "find", "zoom"].contains(head) ? (nil, [match]) : (match, [])
             }
         }
-        guard query.count >= 2 else { return (nil, []) }
+        guard query.count >= 3 else { return (nil, []) }
         // Only strong matches next to sites: the name or a keyword starts with the text.
         let lower = query.lowercased()
         let strong = commands.filter { command in
@@ -65,7 +68,7 @@ enum AshaCommandMatcher {
                 name.lowercased().hasPrefix(lower) || name.lowercased().split(separator: " ").contains { $0.hasPrefix(lower) && lower.count >= 3 }
             }
         }
-        return (nil, rank(query, strong, recent: recent, limit: 3))
+        return (nil, rank(query, strong, recent: recent, limit: 1))
     }
 
     // Higher is better; nil when the query's letters don't all appear in order.

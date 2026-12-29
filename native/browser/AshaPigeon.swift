@@ -8,7 +8,7 @@ enum AshaPigeon {
     static var isOn: Bool { AshaFlags.shared.isEnabled(AshaFlags.pigeon) }
 
     static var title: String { isOn ? ashaText("Pigeon AI") : ashaText("Chat") }
-    static var placeholder: String { isOn ? ashaText("Ask the pigeon about this page") : ashaText("Ask about this page") }
+    static var placeholder: String { isOn ? ashaText("Ask the pigeon…") : ashaText("Ask about this page") }
 
     // What the pigeon says over an empty chat; a click brings the next line.
     static var lines: [String] {

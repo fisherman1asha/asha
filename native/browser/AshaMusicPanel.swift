@@ -114,7 +114,7 @@ struct AshaListening: Equatable {
 }
 
 enum AshaMusicCommand: Equatable {
-    case toggle, next, previous, skip(Double), seek(Double), volume(Double), mute, listening(AshaListening), autoMuffle(Bool), showSource, close
+    case toggle, next, previous, skip(Double), seek(Double), volume(Double), mute, listening(AshaListening), autoMuffle(Bool), showSource, lyrics, chat, close
     // Another track playing at the same time: show it here, or play/pause it.
     case focus(String), toggleOther(String)
 }
@@ -252,13 +252,26 @@ private final class PanelButton: NSButton {
 }
 
 final class AshaMusicPanel: NSView {
-    static let width: CGFloat = 300
+    static let defaultWidth: CGFloat = 300
+    // Dragged by its edge, like the sidebar's.
+    static var width: CGFloat {
+        get { let saved = UserDefaults.standard.double(forKey: "asha-player-width"); return saved > 0 ? CGFloat(saved) : defaultWidth }
+        set { UserDefaults.standard.set(Double(min(max(newValue, 240), 560)).rounded(), forKey: "asha-player-width") }
+    }
     var onCommand: ((AshaMusicCommand) -> Void)?
     private(set) var state = AshaMusicState()
 
     private let heading = NSTextField(labelWithString: ashaText("Now Playing"))
     private let sourceButton = NSButton(title: "", target: nil, action: nil)
+    private let lyricsButton: PanelButton
+    private let chatButton: PanelButton
     private let closeButton: PanelButton
+    private var lyricsShown = false
+    // The chat's place is under the controls.
+    var controlsBottom: NSLayoutYAxisAnchor { content.bottomAnchor }
+    private var compact = false, coverHidden = false
+    private var stageHeight, coverWidth, coverHeight, vinylWidth, vinylHeight: NSLayoutConstraint!
+    private var stageScale: CGFloat = 1
     private let stage = NSView()
     private let cover = CALayer()
     private let vinyl = AshaVinylView()
@@ -281,6 +294,7 @@ final class AshaMusicPanel: NSView {
     private var effectsAvailable = true
     private let modeNote = NSTextField(wrappingLabelWithString: "")
     private let muffleSwitch = NSSwitch()
+    private var muffleRow: NSView?
     private let othersTitle = NSTextField(labelWithString: ashaText("Also Playing"))
     private let othersList = NSStackView()
     private let empty = NSTextField(wrappingLabelWithString: ashaText("Play music or a video in any tab and it shows up here."))
@@ -288,6 +302,8 @@ final class AshaMusicPanel: NSView {
     private var artworkImage: NSImage?
 
     override init(frame: NSRect) {
+        lyricsButton = PanelButton("captions.bubble", size: 11, label: ashaText("Lyrics"))
+        chatButton = PanelButton("bubble.left.and.text.bubble.right", size: 11, label: ashaText("Chat in the Player"))
         closeButton = PanelButton("xmark", size: 10, label: ashaText("Hide Player"))
         previous = PanelButton("backward.end.fill", size: 14, label: ashaText("Previous Track"))
         back = PanelButton("gobackward.10", size: 15, label: ashaText("Back 10 Seconds"))
@@ -297,7 +313,7 @@ final class AshaMusicPanel: NSView {
         speaker = PanelButton("speaker.wave.2.fill", size: 11, label: ashaText("Mute"))
         super.init(frame: frame)
         translatesAutoresizingMaskIntoConstraints = false
-        for (button, action) in [(closeButton, #selector(close)), (previous, #selector(goPrevious)), (back, #selector(goBack)), (playPause, #selector(toggle)),
+        for (button, action) in [(lyricsButton, #selector(showLyrics)), (chatButton, #selector(moveChat)), (closeButton, #selector(close)), (previous, #selector(goPrevious)), (back, #selector(goBack)), (playPause, #selector(toggle)),
                                  (forward, #selector(goForward)), (next, #selector(goNext)), (speaker, #selector(mute))] as [(PanelButton, Selector)] {
             button.target = self; button.action = action
         }
@@ -309,9 +325,12 @@ final class AshaMusicPanel: NSView {
         sourceButton.toolTip = ashaText("Go to the Tab")
         sourceButton.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let spacer = NSView(); spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let header = NSStackView(views: [heading, spacer, sourceButton, closeButton])
+        let header = NSStackView(views: [heading, sourceButton, spacer, lyricsButton, chatButton, closeButton])
         header.orientation = .horizontal
-        header.spacing = 6
+        header.spacing = 3
+        heading.lineBreakMode = .byTruncatingTail
+        heading.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        sourceButton.cell?.lineBreakMode = .byTruncatingTail
 
         // The cover, and the record half out of its sleeve behind it.
         stage.wantsLayer = true
@@ -334,13 +353,16 @@ final class AshaMusicPanel: NSView {
         coverView.translatesAutoresizingMaskIntoConstraints = false
         stage.addSubview(coverView)
         vinylOffset = vinyl.leadingAnchor.constraint(equalTo: stage.leadingAnchor, constant: 12)
+        stageHeight = stage.heightAnchor.constraint(equalToConstant: 196)
+        coverWidth = coverView.widthAnchor.constraint(equalToConstant: 188)
+        coverHeight = coverView.heightAnchor.constraint(equalToConstant: 188)
+        vinylWidth = vinyl.widthAnchor.constraint(equalToConstant: 180)
+        vinylHeight = vinyl.heightAnchor.constraint(equalToConstant: 180)
         NSLayoutConstraint.activate([
-            stage.heightAnchor.constraint(equalToConstant: 196),
+            stageHeight, coverWidth, coverHeight, vinylWidth, vinylHeight,
             coverView.leadingAnchor.constraint(equalTo: stage.leadingAnchor),
             coverView.centerYAnchor.constraint(equalTo: stage.centerYAnchor),
-            coverView.widthAnchor.constraint(equalToConstant: 188), coverView.heightAnchor.constraint(equalToConstant: 188),
             vinyl.centerYAnchor.constraint(equalTo: stage.centerYAnchor),
-            vinyl.widthAnchor.constraint(equalToConstant: 180), vinyl.heightAnchor.constraint(equalToConstant: 180),
             vinylOffset
         ])
         coverView.postsFrameChangedNotifications = true
@@ -398,7 +420,7 @@ final class AshaMusicPanel: NSView {
         let muffleLabel = NSTextField(wrappingLabelWithString: ashaText("Muffle when I leave the tab or app"))
         muffleLabel.font = .systemFont(ofSize: 12)
         muffleSwitch.setAccessibilityLabel(muffleLabel.stringValue)
-        let muffleRow = NSStackView(views: [muffleLabel, muffleSwitch]); muffleRow.orientation = .horizontal; muffleRow.spacing = 8
+        let muffleRow = NSStackView(views: [muffleLabel, muffleSwitch]); self.muffleRow = muffleRow; muffleRow.orientation = .horizontal; muffleRow.spacing = 8
 
         empty.font = .systemFont(ofSize: 12)
         othersTitle.font = .systemFont(ofSize: 12, weight: .medium)
@@ -447,10 +469,38 @@ final class AshaMusicPanel: NSView {
         modeNote.textColor = palette.secondary
         empty.textColor = palette.secondary
         sourceButton.contentTintColor = palette.accent
-        for button in [previous, back, playPause, forward, next, speaker, closeButton] { button.contentTintColor = palette.text }
+        for button in [previous, back, playPause, forward, next, speaker, closeButton, lyricsButton, chatButton] { button.contentTintColor = palette.text }
+        if lyricsShown { lyricsButton.contentTintColor = palette.accent }
+        if compact { chatButton.contentTintColor = palette.accent }
         playPause.contentTintColor = palette.accent
         vinyl.setLabel(artworkImage, tint: palette.accent)
         if artworkImage == nil { cover.contents = Self.placeholder(palette).cgImage(forProposedRect: nil, context: nil, hints: nil) }
+    }
+
+    // The cover grows with the player; with the chat below it is small, and in a low
+    // window it makes room altogether.
+    func fit(width: CGFloat, chatBelow: Bool, height: CGFloat, chatAllowed: Bool) {
+        chatButton.isHidden = !chatAllowed
+        let scale = (chatBelow ? 0.45 : 1) * min(width / Self.defaultWidth, 1.6), hides = chatBelow && height < 620
+        if scale != stageScale {
+            stageScale = scale
+            stageHeight.constant = (196 * scale).rounded()
+            for side in [coverWidth, coverHeight] { side?.constant = (188 * scale).rounded() }
+            for side in [vinylWidth, vinylHeight] { side?.constant = (180 * scale).rounded() }
+            vinylOffset.constant = vinylPlace(state.playing)
+        }
+        guard chatBelow != compact || hides != coverHidden else { return }
+        compact = chatBelow
+        coverHidden = hides
+        chatButton.setSymbol("bubble.left.and.text.bubble.right", label: chatBelow ? ashaText("Move Chat to the Sidebar") : ashaText("Chat in the Player"))
+        apply(AshaThemeStore.shared.selected.palette)
+    }
+    private func vinylPlace(_ playing: Bool) -> CGFloat { ((playing ? 80 : 12) * stageScale).rounded() }
+
+    func setLyricsShown(_ on: Bool) {
+        lyricsShown = on
+        lyricsButton.setSymbol(on ? "captions.bubble.fill" : "captions.bubble", label: on ? ashaText("Hide Lyrics") : ashaText("Lyrics"))
+        apply(AshaThemeStore.shared.selected.palette)
     }
 
     static func placeholder(_ palette: AshaPalette) -> NSImage {
@@ -495,7 +545,7 @@ final class AshaMusicPanel: NSView {
             othersList.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: othersList.widthAnchor).isActive = true
         }
-        othersTitle.isHidden = list.isEmpty || content.arrangedSubviews[1].isHidden
+        othersTitle.isHidden = list.isEmpty || compact || content.arrangedSubviews[1].isHidden
         othersList.isHidden = othersTitle.isHidden
     }
 
@@ -506,6 +556,12 @@ final class AshaMusicPanel: NSView {
         othersTitle.isHidden = !hasSource || others.isEmpty
         othersList.isHidden = othersTitle.isHidden
         empty.isHidden = hasSource
+        lyricsButton.isHidden = !hasSource && !lyricsShown
+        // The site's name is heading enough; both don't fit beside the buttons.
+        heading.isHidden = hasSource
+        // With the chat under it the player keeps what is used most.
+        if compact { for view in [muffleRow, othersTitle, othersList] as [NSView?] { view?.isHidden = true } }
+        if coverHidden { stage.isHidden = true }
         guard hasSource else { vinyl.setSpinning(false); return }
         titleLabel.stringValue = next.title.isEmpty ? ashaText("Untitled") : next.title
         artistLabel.stringValue = next.artist.isEmpty ? next.album : next.artist
@@ -534,7 +590,7 @@ final class AshaMusicPanel: NSView {
         effectsAvailable = next.effects
         updateSoundTitle(listening)
         modeNote.stringValue = !note.isEmpty ? note : !listening.effects.isEmpty && !next.effects ? ashaText("This site streams its audio in a way WebKit can't filter, so effects are off here. Speed works everywhere.") : ""
-        modeNote.isHidden = modeNote.stringValue.isEmpty
+        modeNote.isHidden = modeNote.stringValue.isEmpty || compact
         muffleSwitch.state = autoMuffle ? .on : .off
         // The record slides out of the sleeve to play and back in when paused.
         if next.playing != previousState.playing || vinyl.isSpinning != next.playing {
@@ -542,7 +598,7 @@ final class AshaMusicPanel: NSView {
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.45
                 context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                self.vinylOffset.animator().constant = next.playing ? 80 : 12
+                self.vinylOffset.animator().constant = self.vinylPlace(next.playing)
             }
         }
     }
@@ -620,6 +676,8 @@ final class AshaMusicPanel: NSView {
     @objc private func muffleChanged() { onCommand?(.autoMuffle(muffleSwitch.state == .on)) }
     @objc private func showSource() { onCommand?(.showSource) }
     @objc private func close() { onCommand?(.close) }
+    @objc private func showLyrics() { onCommand?(.lyrics) }
+    @objc private func moveChat() { onCommand?(.chat) }
 }
 
 final class AshaMusicHandler: NSObject, WKScriptMessageHandler {

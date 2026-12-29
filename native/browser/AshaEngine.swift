@@ -32,9 +32,35 @@ enum AshaEngine: String, CaseIterable {
         }
     }
 
+    // Sites whose music or video is protected or needs codecs this Chromium lacks.
+    // WebKit plays them, so they open there even when Blink is chosen.
+    private static let protectedSites = [
+        "soundcloud.com", "spotify.com", "deezer.com", "tidal.com", "music.apple.com", "tv.apple.com", "netflix.com",
+        "disneyplus.com", "primevideo.com", "max.com", "hbomax.com", "hulu.com", "paramountplus.com", "crunchyroll.com",
+        "canalplus.com", "megogo.net", "sweet.tv", "twitch.tv"
+    ]
+    static var foundNeedingWebKit: Set<String> = []
+
+    static func needsWebKit(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased() else { return false }
+        return foundNeedingWebKit.contains(host) || protectedSites.contains { host == $0 || host.hasSuffix("." + $0) }
+    }
+
+    // Answers "webkit" when a player meets protected media or a format it can't read.
+    // Not when a file is missing, and not when a site only asks what is supported.
+    static let mediaWatchScript = """
+    (window.__ashaMediaWatch ||= new Promise(done => {
+      document.addEventListener('encrypted', () => done('webkit'), true);
+      document.addEventListener('error', event => {
+        const media = event.target, fault = media instanceof HTMLMediaElement && media.error;
+        if (fault && /DEMUXER|DECODER|codec/i.test(fault.message || '')) done('webkit');
+      }, true);
+    }))
+    """
+
     static var blinkDataDirectory: URL {
         (ProcessInfo.processInfo.environment["ASHA_SUPPORT_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
-            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Asha Browser", isDirectory: true))
+            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Asha Browser", isDirectory: true).resolvingSymlinksInPath())
             .appendingPathComponent("Blink", isDirectory: true)
     }
 

@@ -86,6 +86,50 @@ struct AshaLyrics: Equatable {
         return (plain.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "  ", with: " "), words)
     }
 
+    func stretched(by ratio: Double) -> AshaLyrics {
+        var out = self
+        for i in out.lines.indices {
+            out.lines[i].time *= ratio
+            for j in out.lines[i].words.indices { out.lines[i].words[j].time *= ratio }
+        }
+        return out
+    }
+
+    // Back to a file, word times included.
+    var lrc: String {
+        func stamp(_ time: Double) -> String {
+            let hundredths = Int((max(0, time) * 100).rounded())
+            return String(format: "%02d:%02d.%02d", hundredths / 6000, hundredths / 100 % 60, hundredths % 100)
+        }
+        var out = ""
+        for line in lines {
+            out += "[\(stamp(line.time))]"
+            if line.words.isEmpty { out += line.text }
+            for word in line.words { out += "<\(stamp(word.time))>\(word.text)" }
+            out += "\n"
+        }
+        return out
+    }
+
+    // Enough of the words to tell two texts apart.
+    var start: String { String(lines.map(\.text).joined(separator: " ").prefix(300)) }
+
+    // Words as they were heard, put into lines at the pauses.
+    static func heard(_ words: [Word]) -> AshaLyrics {
+        var lines: [Line] = [], current: [Word] = []
+        func close() {
+            guard let first = current.first else { return }
+            lines.append(Line(time: first.time, text: current.map(\.text).joined().trimmingCharacters(in: .whitespaces), words: current))
+            current = []
+        }
+        for word in words.sorted(by: { $0.time < $1.time }) {
+            if let last = current.last, word.time - last.time > 1.6 || current.count >= 9 || (current.count >= 5 && word.time - last.time > 0.8) { close() }
+            current.append(Word(time: word.time, text: word.text.trimmingCharacters(in: .whitespaces) + " "))
+        }
+        close()
+        return AshaLyrics(lines: lines, synced: !lines.isEmpty)
+    }
+
     // The line sung at a time, or nil before the first.
     func index(at time: Double) -> Int? {
         guard synced, let first = lines.first, time >= first.time else { return nil }
@@ -137,6 +181,198 @@ enum AshaLyricsQuery {
     }
 }
 
+// Titles are written by whoever uploads: "BrooklynBloodPop (mega slowed)",
+// "#SONG! (@someone insta}". This finds the song under all that, and fits the
+// words of the original to a slowed or sped up copy.
+enum AshaLyricsMatch {
+    // About how long a second of the original lasts in this version; nil when the title names none.
+    static func stretch(_ text: String) -> Double? {
+        let text = text.lowercased()
+        func has(_ words: [String]) -> Bool { words.contains { text.contains($0) } }
+        if has(["sped up", "speed up", "spedup", "sped-up", "speedup", "speed-up", "nightcore", "ускорен"]) { return 0.8 }
+        if has(["slowed", "slow version", "daycore", "замедлен"]) {
+            return has(["mega", "ultra", "super", "extra", "hyper", "очень"]) ? 1.35 : 1.18
+        }
+        return nil
+    }
+
+    private static let versionWords = ["mega slowed", "ultra slowed", "super slowed", "extra slowed", "hyper slowed", "perfectly slowed", "slowed down", "slowed", "slow version",
+                                       "sped-up", "sped up", "spedup", "speed-up", "speed up", "speedup", "nightcore", "daycore", "reverbed", "reverb", "bass boosted", "8d audio",
+                                       "official music video", "official video", "official audio", "music video", "lyrics", "tiktok version", "full version"]
+    private static let kinds = ["remix", "cover", "acoustic", "instrumental", "karaoke", "mashup", "ремикс", "кавер", "минус", "караоке"]
+
+    static func kind(_ text: String) -> Set<String> {
+        let text = text.lowercased()
+        return Set(kinds.filter { text.contains($0) })
+    }
+
+    // The name alone, in small letters: no brackets, handles, versions or signs.
+    static func core(_ text: String) -> String {
+        let plain = text.lowercased()
+        var outside = "", depth = 0
+        for character in plain {
+            if "([{【「".contains(character) { depth += 1; outside.append(" "); continue }
+            // Uploaders close brackets with whatever is near.
+            if ")]}】」".contains(character) { depth = max(0, depth - 1); continue }
+            if depth == 0 { outside.append(character) }
+        }
+        let bare = words(outside)
+        return bare.isEmpty ? words(plain) : bare
+    }
+
+    private static func words(_ text: String) -> String {
+        var text = text.split(whereSeparator: \.isWhitespace).filter { !$0.hasPrefix("@") }.joined(separator: " ")
+        for marker in [" feat. ", " ft. ", " feat ", " ft ", " prod. ", " prod by "] { if let range = text.range(of: marker) { text = String(text[..<range.lowerBound]) } }
+        for word in versionWords { text = text.replacingOccurrences(of: word, with: " ") }
+        // An apostrophe joins; every other sign parts the words.
+        text = text.replacingOccurrences(of: "'", with: "").replacingOccurrences(of: "’", with: "")
+        return String(text.map { $0.isLetter || $0.isNumber ? $0 : " " }).split(separator: " ").joined(separator: " ")
+    }
+
+    // For comparing: letters and digits, each repeat once, so "ssyyko" is "syko".
+    static func squash(_ text: String) -> String {
+        var out = ""
+        for character in text.lowercased().folding(options: .diacriticInsensitive, locale: nil) where character.isLetter || character.isNumber {
+            if out.last != character { out.append(character) }
+        }
+        return out
+    }
+
+    static func likeness(_ a: String, _ b: String) -> Double {
+        let a = squash(a), b = squash(b)
+        guard !a.isEmpty, !b.isEmpty else { return 0 }
+        if a == b { return 1 }
+        func pairs(_ text: String) -> [String: Int] {
+            let letters = Array(text)
+            var out: [String: Int] = [:]
+            for i in 0..<max(0, letters.count - 1) { out[String(letters[i...i + 1]), default: 0] += 1 }
+            return out
+        }
+        let first = pairs(a), second = pairs(b)
+        var total = 0, shared = 0
+        for (pair, count) in first { total += count; shared += min(count, second[pair] ?? 0) }
+        for count in second.values { total += count }
+        return total > 0 ? Double(2 * shared) / Double(total) : 0
+    }
+
+    // What to ask for, most exact first.
+    static func searches(title: String, artist: String) -> [String] {
+        let clean = AshaLyricsQuery.clean(title: title, artist: artist)
+        let track = core(clean.track), name = core(clean.artist)
+        var seen = Set<String>()
+        return [(name + " " + track).trimmingCharacters(in: .whitespaces), track, core(title), name]
+            .filter { squash($0).count > 1 && seen.insert(squash($0)).inserted }
+    }
+
+    struct Found: Equatable {
+        var id = 0
+        var lyrics: AshaLyrics
+        var score = 0.0
+        var ratio = 1.0             // how much the words were stretched
+        var retimed: Bool { abs(ratio - 1) > 0.001 }
+    }
+
+    // Best first; only records that are this song by every sign there is.
+    static func rank(_ records: [[String: Any]], title: String, artist: String, duration: Double) -> [Found] {
+        struct Record { var id: Int, track: String, artist: String, length: Double, synced: String, plain: String, instrumental: Bool, version: Double?, kind: Set<String>, likeness: Double, known: Bool }
+        let clean = AshaLyricsQuery.clean(title: title, artist: artist)
+        let wanted = [core(clean.track), core(title), core(clean.artist)].filter { squash($0).count > 1 }
+        let everything = squash(title + " " + artist)
+        let version = stretch(title + " " + artist), kind = kind(title)
+        func said(_ name: String) -> Bool {
+            let short = squash(name)
+            return short.count > 2 && everything.contains(short) || likeness(name, clean.artist) >= 0.8
+        }
+        var seen = Set<Int>()
+        let close: [Record] = records.compactMap { (raw: [String: Any]) -> Record? in
+            let id = (raw["id"] as? NSNumber)?.intValue ?? 0
+            guard seen.insert(id).inserted else { return nil }
+            var track: String = raw["trackName"] as? String ?? ""
+            var by: String = raw["artistName"] as? String ?? ""
+            func fit(_ name: String) -> Double {
+                let name = core(name)
+                // The last one is the artist's field: some sites have the song there.
+                var best = 0.0
+                for (i, want) in wanted.enumerated() {
+                    let alike = Self.likeness(want, name)
+                    best = max(best, i > 0 && i == wanted.count - 1 ? alike * 0.95 : alike)
+                }
+                return best
+            }
+            // Swapped in the database too, sometimes.
+            if fit(by) > fit(track), Self.likeness(core(by), core(clean.track)) > 0.9 { swap(&track, &by) }
+            let likeness = fit(track)
+            guard likeness >= 0.75 else { return nil }
+            let length = (raw["duration"] as? NSNumber)?.doubleValue ?? 0
+            let synced = raw["syncedLyrics"] as? String ?? "", plain = raw["plainLyrics"] as? String ?? ""
+            let instrumental = (raw["instrumental"] as? NSNumber)?.boolValue ?? false
+            let album = raw["albumName"] as? String ?? ""
+            return Record(id: id, track: track, artist: by, length: length, synced: synced, plain: plain, instrumental: instrumental,
+                          version: stretch("\(track) \(by) \(album)"), kind: Self.kind(track), likeness: likeness, known: said(core(by)))
+        }
+        // An uploader's name isn't the artist's. If nearly every record of a rare
+        // enough name is by one artist, it's that song.
+        let exact = close.filter { $0.likeness >= 0.9 }
+        let artists = Dictionary(grouping: exact) { squash(core($0.artist)) }
+        let owner = artists.max { $0.value.count < $1.value.count }
+        var agreed: String?
+        if let owner, owner.value.count >= 3, owner.value.count * 10 >= exact.count * 6, squash(core(owner.value[0].track)).count >= 8 { agreed = owner.key }
+        // The original's length is the one most records have.
+        func support(_ record: Record) -> Double {
+            let plain = close.filter { $0.version == nil && $0.length > 0 }
+            let near = plain.filter { abs($0.length - record.length) <= 2 }
+            return plain.isEmpty ? 0 : Double(near.count) / Double(plain.count)
+        }
+        var found: [Found] = []
+        for record in close {
+            let same = squash(core(record.artist)) == agreed
+            let off = duration > 0 && record.length > 0 ? abs(duration - record.length) : 0
+            guard record.known || same || (off <= 2 && duration > 0 && record.likeness >= 0.95 && squash(record.track).count >= 8) else { continue }
+            var score = record.likeness
+            if record.known { score += 0.6 } else if same { score += 0.45 }
+            if kind != record.kind { score -= 0.4 }
+            var lyrics: AshaLyrics, ratio = 1.0
+            if record.instrumental {
+                guard off <= 8 else { continue }
+                lyrics = AshaLyrics(instrumental: true)
+            } else if !record.synced.isEmpty {
+                let parsed = AshaLyrics.parse(lrc: record.synced)
+                guard !parsed.lines.isEmpty else { continue }
+                lyrics = parsed
+                let stretched = record.length > 0 && duration > 0 ? duration / record.length : 1
+                if off <= 8 {
+                    score += 1.1 - off * 0.05
+                } else if let version, record.version == nil, version > 1 ? stretched > 1.03 && stretched < 2.2 : stretched > 0.45 && stretched < 0.97 {
+                    ratio = stretched
+                    lyrics = parsed.stretched(by: ratio)
+                    score += 0.6 + 0.4 * support(record)
+                } else {
+                    // Another cut of the song: the words are right, their times aren't.
+                    lyrics = .plain(parsed.lines.map(\.text).joined(separator: "\n"))
+                    score += 0.1
+                }
+            } else if !record.plain.isEmpty {
+                lyrics = .plain(record.plain)
+                score += 0.05
+            } else { continue }
+            found.append(Found(id: record.id, lyrics: lyrics, score: score, ratio: ratio))
+        }
+        // The same words with the same times are one answer.
+        var kept: [Found] = []
+        func opening(_ lyrics: AshaLyrics) -> Double { lyrics.lines.first { !$0.text.isEmpty }?.time ?? 0 }
+        let sorted = found.sorted { (a: Found, b: Found) -> Bool in a.score != b.score ? a.score > b.score : a.id < b.id }
+        for next in sorted {
+            let twin = kept.contains { (other: Found) -> Bool in
+                guard other.lyrics.synced == next.lyrics.synced, other.lyrics.instrumental == next.lyrics.instrumental else { return false }
+                guard abs(opening(other.lyrics) - opening(next.lyrics)) < 0.7 else { return false }
+                return likeness(other.lyrics.start, next.lyrics.start) > 0.85
+            }
+            if !twin { kept.append(next) }
+        }
+        return Array(kept.prefix(6))
+    }
+}
+
 final class AshaLyricsStore {
     static let shared = AshaLyricsStore()
     private let session: URLSession = {
@@ -167,65 +403,94 @@ final class AshaLyricsStore {
         return nil
     }
 
-    func load(title: String, artist: String, album: String, duration: Double, completion: @escaping (AshaLyrics?) -> Void) {
-        let query = AshaLyricsQuery.clean(title: title, artist: artist)
-        guard !query.track.isEmpty else { completion(nil); return }
-        let name = Self.fileName(artist: query.artist, track: query.track)
-        if let hit = cached(name) { completion(hit); return }
-        var get = URLComponents(string: "https://lrclib.net/api/get")!
-        get.queryItems = [URLQueryItem(name: "artist_name", value: query.artist), URLQueryItem(name: "track_name", value: query.track)]
-        if !album.isEmpty { get.queryItems?.append(URLQueryItem(name: "album_name", value: album)) }
-        if duration > 0 { get.queryItems?.append(URLQueryItem(name: "duration", value: String(Int(duration.rounded())))) }
-        var search = URLComponents(string: "https://lrclib.net/api/search")!
-        search.queryItems = [URLQueryItem(name: "q", value: (query.artist + " " + query.track).trimmingCharacters(in: .whitespaces))]
-        fetch(get.url!) { [weak self] record in
-            if let record { self?.finish(record, name: name, completion: completion); return }
-            self?.fetchList(search.url!, duration: duration) { record in
-                guard let record else { DispatchQueue.main.async { completion(nil) }; return }
-                self?.finish(record, name: name, completion: completion)
-            }
-        }
-    }
-
-    private func finish(_ record: [String: Any], name: String, completion: @escaping (AshaLyrics?) -> Void) {
+    struct Result {
         var lyrics: AshaLyrics?
-        if record["instrumental"] as? Bool == true {
-            lyrics = AshaLyrics(instrumental: true)
-            try? "[instrumental]\n".write(to: folder.appendingPathComponent(name + ".lrc"), atomically: true, encoding: .utf8)
-        } else if let synced = record["syncedLyrics"] as? String, !synced.isEmpty {
-            lyrics = AshaLyrics.parse(lrc: synced)
-            try? synced.write(to: folder.appendingPathComponent(name + ".lrc"), atomically: true, encoding: .utf8)
-        } else if let plain = record["plainLyrics"] as? String, !plain.isEmpty {
-            lyrics = .plain(plain)
-            try? plain.write(to: folder.appendingPathComponent(name + ".txt"), atomically: true, encoding: .utf8)
+        var ratio = 1.0
+        var heard = false           // written down by ear, not found
+    }
+
+    // What the search gave for a song, for going to the next when the first is wrong.
+    private var answers: (name: String, found: [AshaLyricsMatch.Found], at: Int)?
+
+    func load(title: String, artist: String, duration: Double, completion: @escaping (Result) -> Void) {
+        let query = AshaLyricsQuery.clean(title: title, artist: artist)
+        guard !query.track.isEmpty else { completion(Result()); return }
+        let name = Self.fileName(artist: query.artist, track: query.track)
+        if let hit = cached(name) { completion(Result(lyrics: hit)); return }
+        search(title: title, artist: artist, duration: duration) { [weak self] found in
+            guard let self else { return }
+            self.answers = (name, found, 0)
+            if let first = found.first {
+                self.save(first, name: name)
+                completion(Result(lyrics: first.lyrics, ratio: first.ratio))
+            } else if let text = try? String(contentsOf: self.heardFile(name), encoding: .utf8), case let lyrics = AshaLyrics.parse(lrc: text), !lyrics.lines.isEmpty {
+                completion(Result(lyrics: lyrics, heard: true))
+            } else { completion(Result()) }
         }
-        DispatchQueue.main.async { completion(lyrics) }
     }
 
-    private func fetch(_ url: URL, completion: @escaping ([String: Any]?) -> Void) {
-        session.dataTask(with: url) { data, response, _ in
-            guard (response as? HTTPURLResponse)?.statusCode == 200, let data,
-                  let record = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { completion(nil); return }
-            completion(record)
-        }.resume()
+    // Not this song: the next answer, or nil when there are no more.
+    func another(title: String, artist: String, duration: Double, completion: @escaping (Result) -> Void) {
+        let query = AshaLyricsQuery.clean(title: title, artist: artist)
+        let name = Self.fileName(artist: query.artist, track: query.track)
+        func step(_ found: [AshaLyricsMatch.Found], _ index: Int) {
+            answers = (name, found, index)
+            retire(name)
+            guard found.indices.contains(index) else { completion(Result()); return }
+            save(found[index], name: name)
+            completion(Result(lyrics: found[index].lyrics, ratio: found[index].ratio))
+        }
+        if let answers, answers.name == name { step(answers.found, answers.at + 1); return }
+        let shown = cached(name)
+        search(title: title, artist: artist, duration: duration) { found in
+            // The words on screen came from a file; the first that differs is next.
+            step(found, found.firstIndex { AshaLyricsMatch.likeness($0.lyrics.start, shown?.start ?? "") < 0.85 } ?? found.count)
+        }
     }
 
-    // The closest length wins, synced texts first.
-    private func fetchList(_ url: URL, duration: Double, completion: @escaping ([String: Any]?) -> Void) {
+    // Asks one name after another until something fits well.
+    private func search(title: String, artist: String, duration: Double, completion: @escaping ([AshaLyricsMatch.Found]) -> Void) {
+        var left = AshaLyricsMatch.searches(title: title, artist: artist), records: [[String: Any]] = []
+        func next() {
+            guard !left.isEmpty else { completion(AshaLyricsMatch.rank(records, title: title, artist: artist, duration: duration)); return }
+            var address = URLComponents(string: "https://lrclib.net/api/search")!
+            address.queryItems = [URLQueryItem(name: "q", value: left.removeFirst())]
+            fetchList(address.url!) { list in
+                records += list
+                let found = AshaLyricsMatch.rank(records, title: title, artist: artist, duration: duration)
+                if let first = found.first, first.score >= 2 { completion(found) } else { next() }
+            }
+        }
+        next()
+    }
+
+    private func save(_ found: AshaLyricsMatch.Found, name: String) {
+        let synced = folder.appendingPathComponent(name + ".lrc"), plain = folder.appendingPathComponent(name + ".txt")
+        if found.lyrics.instrumental { try? "[instrumental]\n".write(to: synced, atomically: true, encoding: .utf8) }
+        else if found.lyrics.synced { try? found.lyrics.lrc.write(to: synced, atomically: true, encoding: .utf8) }
+        else { try? found.lyrics.lines.map(\.text).joined(separator: "\n").write(to: plain, atomically: true, encoding: .utf8) }
+    }
+
+    // To the Trash, not gone: the file may have been put there by hand.
+    private func retire(_ name: String) {
+        for kind in [".lrc", ".txt"] {
+            let file = folder.appendingPathComponent(name + kind)
+            if FileManager.default.fileExists(atPath: file.path) { try? FileManager.default.trashItem(at: file, resultingItemURL: nil) }
+        }
+    }
+
+    // Words Asha heard itself are kept apart, so real ones win once they appear.
+    private func heardFile(_ name: String) -> URL { folder.appendingPathComponent(name + ".heard.lrc") }
+    func saveHeard(_ lyrics: AshaLyrics, name: String) {
+        guard !name.isEmpty, !lyrics.lines.isEmpty else { return }
+        try? lyrics.lrc.write(to: heardFile(name), atomically: true, encoding: .utf8)
+    }
+
+    private func fetchList(_ url: URL, completion: @escaping ([[String: Any]]) -> Void) {
         session.dataTask(with: url) { data, response, _ in
-            guard (response as? HTTPURLResponse)?.statusCode == 200, let data,
-                  let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { completion(nil); return }
-            func score(_ record: [String: Any]) -> Double {
-                let length = (record["duration"] as? NSNumber)?.doubleValue ?? 0
-                let off = duration > 0 && length > 0 ? abs(length - duration) : 0
-                let synced = (record["syncedLyrics"] as? String).map { !$0.isEmpty } ?? false
-                return off + (synced ? 0 : 30)
-            }
-            let usable = list.filter { record in
-                guard duration > 0, let length = (record["duration"] as? NSNumber)?.doubleValue else { return true }
-                return abs(length - duration) < 8
-            }
-            completion(usable.min { score($0) < score($1) })
+            var list: [[String: Any]] = []
+            if (response as? HTTPURLResponse)?.statusCode == 200, let data { list = (try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]) ?? [] }
+            DispatchQueue.main.async { completion(list) }
         }.resume()
     }
 
@@ -246,6 +511,7 @@ final class AshaLevelMeter {
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     private var ioProc: AudioDeviceIOProcID?
     private var pid: pid_t = 0
+    private var rate = 48_000.0
     private(set) var running = false
 
     var current: Float {
@@ -301,6 +567,7 @@ final class AshaLevelMeter {
         var device = AudioObjectID(kAudioObjectUnknown)
         guard AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &device) == noErr else { stop(); return }
         aggregateID = device
+        rate = AshaAudioTap.nominalRate(device) ?? 48_000
         var proc: AudioDeviceIOProcID?
         let status = AudioDeviceCreateIOProcIDWithBlock(&proc, device, nil) { [weak self] _, input, _, output, _ in
             self?.measure(input, output)
@@ -314,6 +581,7 @@ final class AshaLevelMeter {
 
     // The original keeps playing; this writes silence and only measures.
     private func measure(_ input: UnsafePointer<AudioBufferList>, _ output: UnsafeMutablePointer<AudioBufferList>) {
+        AshaSongEar.shared.take(input, rate: rate, from: .meter)
         var sum: Float = 0, count = 0
         for buffer in UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input)) {
             guard let data = buffer.mData?.assumingMemoryBound(to: Float.self) else { continue }
@@ -349,6 +617,13 @@ final class AshaLyricsView: NSView {
     private let titleLabel = NSTextField(labelWithString: "")
     private let note = NSTextField(wrappingLabelWithString: "")
     private let offsetLabel = NSTextField(labelWithString: "")
+    // For a wrong song, and for one nobody has written the words of.
+    private let otherButton = NSButton(title: "", target: nil, action: nil)
+    private let earButton = NSButton(title: "", target: nil, action: nil)
+    private let languages = NSPopUpButton(frame: .zero, pullsDown: false)
+    private var state = AshaMusicState()
+    private var heard = false
+    private static let byEarKey = "asha-lyrics-by-ear", earLanguageKey = "asha-lyrics-ear-language"
     private var lineLayers: [CATextLayer] = []
     private var backingLayer = CATextLayer()
     private var lyrics: AshaLyrics?
@@ -414,6 +689,31 @@ final class AshaLyricsView: NSView {
             offsetLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -18),
             offsetLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 48)
         ])
+        for button in [otherButton, earButton] {
+            button.bezelStyle = .rounded
+            button.controlSize = .regular
+            button.refusesFirstResponder = true
+            button.target = self
+        }
+        otherButton.title = ashaText("Not This Song")
+        otherButton.toolTip = ashaText("Look for other words. The present ones go to the Trash.")
+        otherButton.action = #selector(showOther)
+        earButton.action = #selector(toggleEar)
+        earButton.toolTip = ashaText("Asha listens to the song and writes the words as it plays. It mishears some.")
+        languages.refusesFirstResponder = true
+        languages.target = self
+        languages.action = #selector(changeLanguage)
+        languages.toolTip = ashaText("The Song's Language")
+        let tools = NSStackView(views: [languages, earButton, otherButton])
+        tools.orientation = .horizontal
+        tools.spacing = 8
+        tools.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(tools)
+        NSLayoutConstraint.activate([
+            tools.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -14),
+            tools.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -24)
+        ])
+        showTools(other: false, ear: false)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(ashaText("Lyrics"))
@@ -450,35 +750,177 @@ final class AshaLyricsView: NSView {
     func stop() {
         timer?.invalidate()
         timer = nil
+        stopEar()
         AshaLevelMeter.shared.stop()
     }
 
     func update(_ state: AshaMusicState, rate: Double) {
         anchor = (state.time, Date(), state.playing, rate)
+        let key = state.title + "\u{1}" + state.artist
+        // The words heard belong to the song before this one.
+        if key != song { stopEar() }
+        self.state = state
         duration = state.duration
         titleLabel.stringValue = [state.title, state.artist].filter { !$0.isEmpty }.joined(separator: " · ")
-        let key = state.title + "\u{1}" + state.artist
         guard key != song else { return }
         song = key
         lyrics = nil
+        heard = false
+        showTools(other: false, ear: false)
         build()
         guard !state.title.isEmpty else { show(ashaText("Play a song and its words show up here.")); return }
         show(ashaText("Looking for the words…"))
         let query = AshaLyricsQuery.clean(title: state.title, artist: state.artist)
         name = AshaLyricsStore.fileName(artist: query.artist, track: query.track)
         offset = AshaLyricsStore.offset(for: name)
-        AshaLyricsStore.shared.load(title: state.title, artist: state.artist, album: state.album, duration: state.duration) { [weak self] lyrics in
-            guard let self, self.song == key else { return }
-            if let lyrics, lyrics.instrumental { self.show(ashaText("No words: this one is instrumental.")); return }
-            guard let lyrics, !lyrics.lines.isEmpty else {
-                self.show(String(format: ashaText("No words found for this song. You can add them as a .lrc or .txt file named “%@” in Lyrics in the Asha Folder."), self.name))
-                return
+        look(for: key, tries: 6)
+    }
+
+    // The length tells versions apart, and pages report it a moment after the title.
+    private func look(for key: String, tries: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            guard let self, self.song == key, self.superview != nil else { return }
+            if self.state.duration <= 0, tries > 0 { self.look(for: key, tries: tries - 1); return }
+            AshaLyricsStore.shared.load(title: self.state.title, artist: self.state.artist, duration: self.state.duration) { [weak self] result in
+                guard let self, self.song == key else { return }
+                self.answer(result)
             }
-            self.lyrics = lyrics
-            self.note.isHidden = true
-            self.build()
-            self.scroll = Double(lyrics.index(at: self.now) ?? 0)
         }
+    }
+
+    private func answer(_ result: AshaLyricsStore.Result) {
+        heard = result.heard
+        if let lyrics = result.lyrics, lyrics.instrumental {
+            show(ashaText("No words: this one is instrumental."))
+            showTools(other: true, ear: false)
+            return
+        }
+        guard let found = result.lyrics, !found.lines.isEmpty else {
+            show(String(format: ashaText("No words found for this song. You can add them as a .lrc or .txt file named “%@” in Lyrics in the Asha Folder."), name))
+            offerEar()
+            return
+        }
+        lyrics = found
+        note.isHidden = true
+        build()
+        scroll = Double(found.index(at: now) ?? 0)
+        if result.ratio != 1 { flash(String(format: ashaText("Words fitted to this version: ×%@"), String(format: "%.2f", result.ratio)), for: 3) }
+        if heard { offerEar() } else { showTools(other: true, ear: false) }
+    }
+
+    private func showTools(other: Bool, ear: Bool) {
+        otherButton.isHidden = !other
+        earButton.isHidden = !ear
+        languages.isHidden = !ear
+        earButton.title = AshaSongEar.shared.running ? ashaText("Stop Listening") : ashaText("Write Down by Ear")
+    }
+
+    @objc private func showOther() {
+        let key = song
+        lyrics = nil
+        build()
+        show(ashaText("Looking for the words…"))
+        showTools(other: false, ear: false)
+        AshaLyricsStore.shared.another(title: state.title, artist: state.artist, duration: state.duration) { [weak self] result in
+            guard let self, self.song == key else { return }
+            self.answer(result)
+        }
+    }
+
+    // MARK: By ear
+
+    // Once asked for, it goes on by itself with every song that has no words.
+    private func offerEar() {
+        let choices = AshaVoice.choices(around: songLanguage())
+        languages.removeAllItems()
+        for locale in choices {
+            let item = NSMenuItem(title: Locale.current.localizedString(forLanguageCode: locale.language.languageCode?.identifier ?? "en")?.capitalized ?? locale.identifier, action: nil, keyEquivalent: "")
+            item.representedObject = locale.identifier
+            languages.menu?.addItem(item)
+        }
+        languages.selectItem(at: 0)
+        showTools(other: false, ear: true)
+        if !choices.isEmpty, UserDefaults.standard.bool(forKey: Self.byEarKey) { startEar() }
+    }
+
+    // By the title's letters; for Latin ones, the language chosen last.
+    private func songLanguage() -> Locale {
+        let text = (state.title + state.artist).lowercased()
+        var code = UserDefaults.standard.string(forKey: Self.earLanguageKey) ?? "en"
+        if text.contains(where: { "іїєґ".contains($0) }) { code = "uk" }
+        else if text.unicodeScalars.contains(where: { (0x0400...0x04FF).contains($0.value) }) { code = "ru" }
+        return AshaVoice.supported(code) ?? Locale(identifier: "en_US")
+    }
+
+    @objc private func toggleEar() {
+        let on = !AshaSongEar.shared.running
+        UserDefaults.standard.set(on, forKey: Self.byEarKey)
+        if on { startEar() } else { stopEar(); showTools(other: false, ear: true) }
+    }
+
+    @objc private func changeLanguage() {
+        guard let id = languages.selectedItem?.representedObject as? String else { return }
+        let code = String(id.prefix(2))
+        if code != "ru", code != "uk" { UserDefaults.standard.set(code, forKey: Self.earLanguageKey) }
+        guard AshaSongEar.shared.running else { return }
+        // What was heard in the wrong language is no use.
+        AshaSongEar.shared.stop()
+        lyrics = nil
+        build()
+        startEar()
+    }
+
+    private func startEar() {
+        guard let id = languages.selectedItem?.representedObject as? String else { return }
+        let ear = AshaSongEar.shared, key = song
+        ear.onWords = { [weak self] words in
+            guard let self, self.song == key else { return }
+            self.hear(words)
+        }
+        ear.onTrouble = { [weak self] trouble in
+            guard let self, self.song == key else { return }
+            if self.lyrics == nil {
+                switch trouble {
+                case .permission: self.show(ashaText("Speech recognition is off for Asha. Allow it in System Settings › Privacy & Security › Speech Recognition."))
+                case .language: self.show(ashaText("Speech recognition isn't available for this language right now."))
+                case .silence: self.show(ashaText("Asha can't hear this page. Allow it in System Settings → Privacy & Security → Screen & System Audio Recording."))
+                }
+            }
+            self.showTools(other: false, ear: true)
+        }
+        AshaLevelMeter.shared.start(process: processID())
+        let before = (lyrics?.lines ?? []).flatMap(\.words)
+        ear.start(locale: Locale(identifier: id), stretch: AshaLyricsMatch.stretch(state.title + " " + state.artist) ?? 1,
+                  hints: [AshaLyricsMatch.core(state.title)], heard: before) { [weak self] in
+            guard let self else { return (0, false, 1) }
+            return (self.now - self.offset, self.anchor.playing, self.anchor.rate)
+        }
+        if lyrics == nil { show(ashaText("Listening. Words appear here as they are sung.")) }
+        showTools(other: false, ear: true)
+    }
+
+    private func stopEar() {
+        guard AshaSongEar.shared.running else { return }
+        AshaSongEar.shared.stop()
+        let words = AshaSongEar.shared.words
+        if words.count >= 6 { AshaLyricsStore.shared.saveHeard(.heard(words), name: name) }
+    }
+
+    // Lines change while they are still being heard; only those are redrawn.
+    private func hear(_ words: [AshaLyrics.Word]) {
+        let next = AshaLyrics.heard(words)
+        guard !next.lines.isEmpty, next != lyrics else { return }
+        let old = lyrics?.lines ?? []
+        heard = true
+        note.isHidden = true
+        lyrics = next
+        guard old.count == lineLayers.count, !old.isEmpty else { build(); return }
+        while lineLayers.count > next.lines.count { lineLayers.removeLast().removeFromSuperlayer() }
+        for i in next.lines.indices {
+            if i >= lineLayers.count { addLine(next.lines[i]) }
+            else if old[i].text != next.lines[i].text { lineLayers[i].setValue(false, forKey: "asha-plain") }
+        }
+        needsLayout = true
     }
 
     private func show(_ text: String) {
@@ -499,18 +941,20 @@ final class AshaLyricsView: NSView {
         lineLayers.forEach { $0.removeFromSuperlayer() }
         lineLayers = []
         guard let lyrics else { backingLayer.string = nil; return }
-        for line in lyrics.lines {
-            let layer = CATextLayer()
-            layer.contentsScale = window?.backingScaleFactor ?? 2
-            layer.isWrapped = true
-            layer.alignmentMode = .left
-            layer.anchorPoint = CGPoint(x: 0, y: 0.5)
-            layer.string = NSAttributedString(string: line.main.isEmpty ? " " : line.main,
-                                              attributes: [.font: font(size, weight: NSFont.Weight.bold.rawValue), .foregroundColor: palette.text])
-            stage.addSublayer(layer)
-            lineLayers.append(layer)
-        }
+        for line in lyrics.lines { addLine(line) }
         needsLayout = true
+    }
+
+    private func addLine(_ line: AshaLyrics.Line) {
+        let layer = CATextLayer()
+        layer.contentsScale = window?.backingScaleFactor ?? 2
+        layer.isWrapped = true
+        layer.alignmentMode = .left
+        layer.anchorPoint = CGPoint(x: 0, y: 0.5)
+        layer.string = NSAttributedString(string: line.main.isEmpty ? " " : line.main,
+                                          attributes: [.font: font(size, weight: NSFont.Weight.bold.rawValue), .foregroundColor: palette.text])
+        stage.addSublayer(layer)
+        lineLayers.append(layer)
     }
 
     override func layout() {
@@ -705,14 +1149,18 @@ final class AshaLyricsView: NSView {
         guard lyrics?.synced == true else { NSSound.beep(); return }
         offset = ((offset - delta) * 10).rounded() / 10
         AshaLyricsStore.setOffset(offset, for: name)
-        offsetLabel.stringValue = offset == 0 ? ashaText("Words in time with the song") : String(format: ashaText("Words moved by %@ s"), String(format: "%+.1f", -offset))
+        flash(offset == 0 ? ashaText("Words in time with the song") : String(format: ashaText("Words moved by %@ s"), String(format: "%+.1f", -offset)), for: 1.6)
+    }
+
+    private func flash(_ text: String, for seconds: Double) {
+        offsetLabel.stringValue = text
         offsetLabel.alphaValue = 1
         offsetHide?.cancel()
         let hide = DispatchWorkItem { [weak self] in
             NSAnimationContext.runAnimationGroup { _ in self?.offsetLabel.animator().alphaValue = 0 }
         }
         offsetHide = hide
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6, execute: hide)
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: hide)
     }
 
     // Words without timings scroll by hand.

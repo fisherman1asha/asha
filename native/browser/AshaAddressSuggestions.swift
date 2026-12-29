@@ -32,6 +32,14 @@ func ashaTypedForm(_ address: String) -> String {
     return value
 }
 
+// A place within a page (arc.net/#sidebar) is the same page. Some sites keep
+// their real addresses after the #, as #/inbox or #!/inbox: those stay.
+func ashaWithoutAnchor(_ address: String) -> String {
+    guard let hash = address.firstIndex(of: "#") else { return address }
+    let anchor = address[address.index(after: hash)...]
+    return anchor.contains("/") || anchor.hasPrefix("!") ? address : String(address[..<hash])
+}
+
 final class AshaSuggestionEngine {
     struct Result: Equatable {
         var rows: [AshaSuggestion]
@@ -57,7 +65,8 @@ final class AshaSuggestionEngine {
         var byURL: [String: Site] = [:]
         var order: [String] = []
         // Frecency: every visit counts, recent ones more (a week's half-life).
-        for entry in input.history {
+        for var entry in input.history {
+            entry.url = ashaWithoutAnchor(entry.url)
             let age = max(0, input.now.timeIntervalSince(entry.date)) / 86_400
             let weight = pow(0.5, age / 7)
             if byURL[entry.url] == nil {
@@ -158,11 +167,16 @@ final class AshaSuggestionEngine {
     }
 
     private func complete(_ lower: String) -> (String, URL)? {
-        if let host = hosts.first(where: { $0.typed.lowercased().hasPrefix(lower) && $0.typed.count > lower.count }) {
+        // Return follows the completion, so it takes more than one letter, and a site
+        // that is really visited: one stray visit doesn't turn a search into a site.
+        // A name typed with its dot is an address already.
+        guard lower.count >= 2 else { return nil }
+        if let host = hosts.first(where: { $0.typed.lowercased().hasPrefix(lower) && $0.typed.count > lower.count && ($0.score >= 1.5 || lower.contains(".")) }) {
             return (String(host.typed.dropFirst(lower.count)), host.url)
         }
-        // Past the site name: complete a whole visited address.
-        guard lower.contains("/") || hosts.contains(where: { $0.typed.lowercased() == lower }) else { return nil }
+        // A whole visited address completes only once its path is begun: "youtube.com"
+        // is YouTube, not the last video.
+        guard lower.contains("/"), lower.last != "/" else { return nil }
         let best = sites.filter { $0.typed.lowercased().hasPrefix(lower) && $0.typed.count > lower.count }.max { $0.score < $1.score }
         guard let best, let url = URL(string: best.url) else { return nil }
         return (String(best.typed.dropFirst(lower.count)), url)
@@ -316,6 +330,8 @@ final class AshaAddressSuggestionsController {
     private var panel: SuggestionPanel?
     private var rowViews: [SuggestionRow] = []
     private weak var anchor: NSView?
+    // Where the pointer was when the list last changed.
+    private var pointer: NSPoint?
 
     var isVisible: Bool { panel?.isVisible == true && !rows.isEmpty }
     var selectedSuggestion: AshaSuggestion? { rows.indices.contains(selected) ? rows[selected] : nil }
@@ -326,6 +342,7 @@ final class AshaAddressSuggestionsController {
         self.anchor = anchor
         selected = previous.flatMap { rows.firstIndex(of: $0) } ?? 0
         guard !rows.isEmpty, let window = anchor.window else { hide(); return }
+        pointer = NSEvent.mouseLocation
         let panel = self.panel ?? makePanel()
         let palette = AshaThemeStore.shared.selected.palette
         let glass = panel.contentView as! AshaGlassView
@@ -337,7 +354,12 @@ final class AshaAddressSuggestionsController {
         stack.translatesAutoresizingMaskIntoConstraints = false
         rowViews = rows.enumerated().map { index, suggestion in
             let row = SuggestionRow(suggestion, palette: palette)
-            row.onHover = { [weak self] in self?.select(index) }
+            // The list opens under a resting pointer; only a moving one chooses.
+            row.onHover = { [weak self] in
+                guard let self, self.pointer != NSEvent.mouseLocation else { return }
+                self.pointer = nil
+                self.select(index)
+            }
             row.onClick = { [weak self] in self?.onChoose?(suggestion) }
             stack.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true

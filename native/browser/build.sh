@@ -69,6 +69,10 @@ xcrun swiftc \
   "$SCRIPT_DIR/AshaReaderCheck.swift" \
   "$SCRIPT_DIR/AshaReaderJudge.swift" \
   "$SCRIPT_DIR/AshaQuietModel.swift" \
+  "$SCRIPT_DIR/AshaCage.swift" \
+  "$SCRIPT_DIR/AshaChatModels.swift" \
+  "$SCRIPT_DIR/AshaPair.swift" \
+  "$SCRIPT_DIR/AshaPairMac.swift" \
   "$SCRIPT_DIR/AshaPageNews.swift" \
   "$SCRIPT_DIR/AshaReport.swift" \
   "$SCRIPT_DIR/AshaFastFullscreen.swift" \
@@ -119,6 +123,8 @@ xcrun swiftc \
   "$SCRIPT_DIR/AshaMusicScript.swift" \
   "$SCRIPT_DIR/AshaMusicPanel.swift" \
   "$SCRIPT_DIR/AshaLyrics.swift" \
+  "$SCRIPT_DIR/AshaMods.swift" \
+  "$SCRIPT_DIR/AshaSongEar.swift" \
   "$SCRIPT_DIR/AshaAudioTap.swift" \
   "$SCRIPT_DIR/AshaImport.swift" \
   "$SCRIPT_DIR/AshaDownloads.swift" \

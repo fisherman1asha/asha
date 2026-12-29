@@ -45,6 +45,7 @@ final class AshaFlags {
     static let hideWindowButtons = "asha.hide-window-buttons"
     static let addressInSidebar = "asha.address-in-sidebar"
     static let pigeon = "asha.pigeon"
+    static let bedtime = "asha.bedtime"
     static let readerCheck = "asha.reader-check"
     // Everyday choices kept in Settings › General rather than on this page.
     static let inSettings: Set<String> = [hideWindowButtons, addressInSidebar]
@@ -97,6 +98,9 @@ final class AshaFlags {
                      category: ashaText("Interface"), group: .asha, defaultValue: true, feature: nil),
             AshaFlag(key: Self.pigeon, name: ashaText("Pigeon AI"),
                      details: ashaText("A pigeon answers in the chat and shows up when a page doesn't open. Off brings back the plain chat."),
+                     category: ashaText("Interface"), group: .asha, defaultValue: true, feature: nil),
+            AshaFlag(key: Self.bedtime, name: ashaText("Sleepy Pigeon at Night"),
+                     details: ashaText("From 11 pm to 6 am the pigeon on the new tab gets sleepy and suggests you go to bed. Typing wakes him."),
                      category: ashaText("Interface"), group: .asha, defaultValue: true, feature: nil),
             AshaFlag(key: Self.readerCheck, name: ashaText("Check Doubtful Pages in Reader Mode"),
                      details: ashaText("When Reader Mode isn't sure it found the whole article, the chat's model checks it without asking. The page's text goes to that model, so this is off by default."),

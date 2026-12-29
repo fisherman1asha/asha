@@ -125,7 +125,13 @@ final class AshaThemeStore {
     private(set) var pageOpacity: Double
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        selected = AshaTheme(rawValue: defaults.string(forKey: "asha-browser-theme") ?? "") ?? .fisherman
+        let saved = defaults.string(forKey: "asha-browser-theme").flatMap(AshaTheme.init(rawValue:))
+        if saved == nil, defaults.object(forKey: Self.followKey) == nil, defaults.object(forKey: Self.unchosenKey) == nil {
+            // Someone already using Asha without ever picking a theme keeps the one they see.
+            let isNew = !defaults.bool(forKey: "asha-letters-welcome-seen") && !defaults.bool(forKey: "asha-mac-tutorial-seen")
+            defaults.set(isNew, forKey: Self.unchosenKey)
+        }
+        selected = defaults.bool(forKey: Self.unchosenKey) ? Self.standard : saved ?? .fisherman
         let value = defaults.object(forKey: "asha-gamer-neon") as? NSNumber
         neonRGB = value.flatMap { $0.int64Value >= 0 && $0.int64Value <= 0xFFFFFF ? $0.uint32Value : nil } ?? 0x00E5FF
         chromeUsesWebView = defaults.bool(forKey: "asha-browser-chrome-webview")
@@ -139,6 +145,7 @@ final class AshaThemeStore {
         NotificationCenter.default.post(name: Self.pageOpacityChanged, object: self)
     }
     func select(_ theme: AshaTheme) {
+        defaults.set(false, forKey: Self.unchosenKey)
         // The chosen theme is also the one for its kind when Asha follows macOS.
         defaults.set(theme.rawValue, forKey: theme.isDark ? Self.darkKey : Self.lightKey)
         show(theme)
@@ -153,17 +160,22 @@ final class AshaThemeStore {
     // Following macOS: a light theme in Light mode, a dark one in Dark mode,
     // each the last of its kind the user chose.
     private static let followKey = "asha-theme-follows-macos", lightKey = "asha-theme-light", darkKey = "asha-theme-dark"
-    var followsSystem: Bool { defaults.bool(forKey: Self.followKey) }
+    // Until the user picks a theme: Minimalist, or Graphite while macOS is dark.
+    private static let unchosenKey = "asha-theme-unchosen"
+    private static var standard: AshaTheme { systemIsDark ? .graphite : .minimalist }
+    var followsSystem: Bool { defaults.bool(forKey: Self.followKey) || defaults.bool(forKey: Self.unchosenKey) }
     func setFollowsSystem(_ on: Bool) {
+        defaults.set(false, forKey: Self.unchosenKey)
         defaults.set(on, forKey: Self.followKey)
         if on { defaults.set(selected.rawValue, forKey: selected.isDark ? Self.darkKey : Self.lightKey); matchSystem() }
     }
     static var systemIsDark: Bool { UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark" }
     func matchSystem() {
         guard followsSystem else { return }
+        if defaults.bool(forKey: Self.unchosenKey) { show(Self.standard); return }
         let dark = Self.systemIsDark
         let saved = defaults.string(forKey: dark ? Self.darkKey : Self.lightKey).flatMap(AshaTheme.init(rawValue:))
-        show(saved.flatMap { $0.isDark == dark ? $0 : nil } ?? (dark ? .fisherman : .minimalist))
+        show(saved.flatMap { $0.isDark == dark ? $0 : nil } ?? Self.standard)
     }
     func watchSystem() {
         matchSystem()
@@ -234,12 +246,14 @@ private final class SettingsCategoryRow: NSButton {
         self.title = title
         self.target = target; self.action = action
         isBordered = false; alignment = .left
-        // Every symbol in a box of the same width, so the titles line up.
+        // Every symbol in a box of the same width, so the titles line up. The box starts
+        // with the row's own left margin: the highlight begins where the button does.
+        let margin: CGFloat = 9
         let configured = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
             .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 13, weight: .medium))
         if let configured {
-            let box = NSImage(size: NSSize(width: 20, height: max(configured.size.height, 16)), flipped: false) { rect in
-                configured.draw(in: NSRect(x: (rect.width - configured.size.width) / 2, y: (rect.height - configured.size.height) / 2,
+            let box = NSImage(size: NSSize(width: margin + 20, height: max(configured.size.height, 16)), flipped: false) { rect in
+                configured.draw(in: NSRect(x: margin + (rect.width - margin - configured.size.width) / 2, y: (rect.height - configured.size.height) / 2,
                                            width: configured.size.width, height: configured.size.height))
                 return true
             }
@@ -249,11 +263,15 @@ private final class SettingsCategoryRow: NSButton {
         imagePosition = .imageLeading; imageHugsTitle = true
         font = .systemFont(ofSize: 13, weight: .medium)
         translatesAutoresizingMaskIntoConstraints = false
-        wantsLayer = true; layer?.cornerRadius = 9
+        wantsLayer = true; layer?.cornerRadius = 9; layer?.cornerCurve = .continuous
         heightAnchor.constraint(equalToConstant: 34).isActive = true
         widthAnchor.constraint(equalToConstant: 196).isActive = true
     }
     required init?(coder: NSCoder) { fatalError() }
+    // A button's frame is larger than the size it is given, by margins of its own that
+    // differ by side, and the highlight fills the frame. Here the two are the same.
+    override func alignmentRect(forFrame frame: NSRect) -> NSRect { frame }
+    override func frame(forAlignmentRect alignmentRect: NSRect) -> NSRect { alignmentRect }
     func apply(selected: Bool, palette: AshaPalette) {
         layer?.backgroundColor = selected ? palette.accent.withAlphaComponent(0.14).cgColor : NSColor.clear.cgColor
         contentTintColor = selected ? palette.accent : palette.secondary
@@ -406,7 +424,7 @@ final class AshaSettingsWindow: NSWindowController {
             enginePicker.addItems(withTitles: AshaEngine.allCases.map(\.title))
             enginePicker.target = self; enginePicker.action = #selector(changeEngine(_:))
             enginePicker.setAccessibilityLabel(ashaText("Engine"))
-            stack.addArrangedSubview(settingRow(ashaText("Engine"), detail: ashaText("WebKit is made for the Mac and uses the least memory. Blink is Chromium, like Google Chrome, for sites that work only there. Switching carries your cookies across, so sites stay signed in; open tabs reload in the new engine. Private windows always use WebKit."), controls: [enginePicker]))
+            stack.addArrangedSubview(settingRow(ashaText("Engine"), detail: ashaText("WebKit is made for the Mac and uses the least memory. Blink is Chromium, like Google Chrome, for sites that work only there. Switching carries your cookies across, so sites stay signed in; open tabs reload in the new engine. Sites with protected music or video, such as SoundCloud and Netflix, and private windows always use WebKit."), controls: [enginePicker]))
         }
         sidebarSwitch.target = self; sidebarSwitch.action = #selector(changeSidebar(_:))
         sidebarSwitch.setAccessibilityLabel(ashaText("Show Tab Sidebar"))
@@ -426,6 +444,7 @@ final class AshaSettingsWindow: NSWindowController {
         phoneSwitch.target = self; phoneSwitch.action = #selector(changePhone(_:))
         phoneSwitch.setAccessibilityLabel(ashaText("Sync with iPhone"))
         stack.addArrangedSubview(settingRow(ashaText("Sync with iPhone"), detail: ashaText("Chats, notes, documents and memory move to iCloud Drive › Asha, and Asha for iPhone opens that folder. Messages you write on the iPhone are answered by the chat on this Mac while Asha is open. Nothing goes through other servers."), controls: [phoneSwitch]))
+        stack.addArrangedSubview(settingRow(ashaText("Bookmarks, History and Passwords"), detail: ashaText("Your iPhone and this Mac pass them straight to each other over your Wi-Fi, encrypted, with no account and no server. Passwords go only when you ask on the iPhone, after Face ID."), controls: [AshaPairButton()]))
         let userFolder = NSButton(title: ashaText("Open User Folder"), target: self, action: #selector(openUserFolder))
         stack.addArrangedSubview(settingRow(ashaText("Save Downloads to the User Folder"), detail: ashaText("Files land in ~/Asha/Downloads, where the chat can read them at once. Move them anywhere from there, or ask the chat to."), controls: [userFolder, downloadsSwitch]))
         insetStepper.minValue = 4; insetStepper.maxValue = 14; insetStepper.increment = 1
@@ -497,6 +516,7 @@ final class AshaSettingsWindow: NSWindowController {
         control.target = self; control.action = #selector(changeFullControl(_:))
         control.setAccessibilityLabel(ashaText("Full Control"))
         stack.addArrangedSubview(settingRow(ashaText("Full Control"), detail: ashaText("The chat and connected agents can also run any Command-K command, change chrome.css, run JavaScript in pages and control the player. They still ask before buying, sending, posting or deleting."), controls: [control]))
+        stack.addArrangedSubview(settingRow(ashaText("Folders for the Agent"), detail: ashaText("With Full Control the chat's agent works in ~/Asha and in the folders you open here. macOS closes the rest of your home folder to it and to everything it starts."), controls: [AshaAgentFoldersButton()]))
         let copyClaude = NSButton(title: ashaText("Copy Claude Code Command"), target: self, action: #selector(copyClaudeCommand))
         let copyCodex = NSButton(title: ashaText("Copy Codex Command"), target: self, action: #selector(copyCodexCommand))
         let copyJSON = NSButton(title: ashaText("Copy MCP Settings"), target: self, action: #selector(copyAgentJSON))
@@ -826,15 +846,15 @@ final class AshaSettingsWindow: NSWindowController {
     }
 
     // macOS asks to confirm, then both kinds of web address and saved pages open here.
-    @objc private func makeDefaultBrowser() {
+    @objc private func makeDefaultBrowser() { Self.becomeDefaultBrowser { [weak self] in self?.refreshDefaultBrowser() } }
+
+    static func becomeDefaultBrowser(_ done: @escaping () -> Void = {}) {
         let app = Bundle.main.bundleURL
         let workspace = NSWorkspace.shared
-        workspace.setDefaultApplication(at: app, toOpenURLsWithScheme: "http") { [weak self] error in
-            guard error == nil else { DispatchQueue.main.async { self?.refreshDefaultBrowser() }; return }
+        workspace.setDefaultApplication(at: app, toOpenURLsWithScheme: "http") { error in
+            guard error == nil else { DispatchQueue.main.async(execute: done); return }
             workspace.setDefaultApplication(at: app, toOpenURLsWithScheme: "https") { _ in
-                workspace.setDefaultApplication(at: app, toOpen: .html) { _ in
-                    DispatchQueue.main.async { self?.refreshDefaultBrowser() }
-                }
+                workspace.setDefaultApplication(at: app, toOpen: .html) { _ in DispatchQueue.main.async(execute: done) }
             }
         }
     }

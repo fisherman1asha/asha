@@ -40,6 +40,14 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
     private let voiceHeard = NSTextField(wrappingLabelWithString: "")
     private let voiceLanguage = NSButton()
     private var field: NSView!
+    // The text beside the buttons, or above them once it is longer.
+    private lazy var besideButtons = [input.trailingAnchor.constraint(equalTo: voiceButton.leadingAnchor, constant: -2),
+                                      input.bottomAnchor.constraint(equalTo: field.bottomAnchor, constant: -10)]
+    private lazy var aboveButtons = [input.trailingAnchor.constraint(equalTo: field.trailingAnchor, constant: -11),
+                                     input.bottomAnchor.constraint(equalTo: sendButton.topAnchor, constant: -6)]
+    private var inputBeside: [NSLayoutConstraint] = []
+    private var editedWidth: CGFloat = 0
+    private var fitPending = false
     private var aboveField: NSLayoutConstraint!
     private var aboveVoice: NSLayoutConstraint!
     // Files waiting to go with the next message, listed above the text.
@@ -88,6 +96,9 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
         backendButton.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: ashaText("Agent"))
         backendButton.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 8, weight: .bold)
         backendButton.contentTintColor = palette.secondary
+        backendButton.imagePosition = .imageTrailing
+        backendButton.lineBreakMode = .byTruncatingTail
+        backendButton.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         backendButton.target = self
         backendButton.action = #selector(showBackends)
         backendButton.setAccessibilityLabel(ashaText("Agent"))
@@ -271,7 +282,6 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
             field.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8),
             field.bottomAnchor.constraint(equalTo: bottomAnchor),
             input.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: 11),
-            input.trailingAnchor.constraint(equalTo: voiceButton.leadingAnchor, constant: -2),
             voiceButton.trailingAnchor.constraint(equalTo: attachButton.leadingAnchor),
             voiceButton.centerYAnchor.constraint(equalTo: sendButton.centerYAnchor),
             voiceButton.widthAnchor.constraint(equalToConstant: 22),
@@ -286,12 +296,13 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
             attachButton.centerYAnchor.constraint(equalTo: sendButton.centerYAnchor),
             attachButton.widthAnchor.constraint(equalToConstant: 22),
             attachButton.heightAnchor.constraint(equalToConstant: 24),
-            input.bottomAnchor.constraint(equalTo: field.bottomAnchor, constant: -10),
             sendButton.trailingAnchor.constraint(equalTo: field.trailingAnchor, constant: -7),
             sendButton.bottomAnchor.constraint(equalTo: field.bottomAnchor, constant: -7),
             sendButton.widthAnchor.constraint(equalToConstant: 24),
             sendButton.heightAnchor.constraint(equalToConstant: 24)
         ])
+        inputBeside = besideButtons
+        NSLayoutConstraint.activate(besideButtons)
         aboveField = scroll.bottomAnchor.constraint(equalTo: field.topAnchor, constant: -8)
         aboveVoice = scroll.bottomAnchor.constraint(equalTo: voiceStrip.topAnchor, constant: -4)
         aboveField.isActive = true
@@ -386,6 +397,7 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
         AshaChatBackend.installed { [weak self] found in
             self?.backends = found
             self?.fillBackends()
+            AshaChatModels.refresh(found) { self?.nameBackend() }
         }
     }
 
@@ -420,8 +432,8 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
     }
 
     private func fillBackends() {
-        backendButton.isHidden = backends.count < 2
-        bird.onPress = backends.count < 2 ? nil : { [weak self] in self?.showBackends() }
+        backendButton.isHidden = backends.isEmpty
+        bird.onPress = backends.isEmpty ? nil : { [weak self] in self?.showBackends() }
         nameBackend()
         refreshNotice()
     }
@@ -430,7 +442,12 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
         backends.contains(AshaChatBackend.saved) ? AshaChatBackend.saved : backends.first
     }
 
-    private func nameBackend() { backendButton.toolTip = backend?.title }
+    private func nameBackend() {
+        let summary = backend.flatMap(AshaChatModels.summary)
+        backendButton.toolTip = [backend?.title, summary].compactMap { $0 }.joined(separator: " · ")
+        backendButton.attributedTitle = NSAttributedString(string: summary.map { $0 + " " } ?? "", attributes: [
+            .font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor])
+    }
 
     @objc private func showBackends() {
         let menu = NSMenu()
@@ -442,7 +459,66 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
             item.state = found == backend ? .on : .off
             menu.addItem(item)
         }
+        if let backend { addModels(backend, to: menu) }
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: backendButton.isFlipped ? backendButton.bounds.maxY + 4 : -4), in: backendButton)
+    }
+
+    // The models this agent or service has now, then how hard the chosen one thinks.
+    private func addModels(_ backend: AshaChatBackend, to menu: NSMenu) {
+        func add(_ title: String, _ action: Selector?, _ value: String? = nil, on: Bool = false, to menu: NSMenu) {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            item.representedObject = value
+            item.state = on ? .on : .off
+            item.isEnabled = action != nil
+            menu.addItem(item)
+        }
+        let chosen = AshaChatModels.chosen(backend), models = AshaChatModels.list(backend)
+        menu.addItem(.separator())
+        add(ashaText("Model"), nil, to: menu)
+        add(ashaText("Default Model"), #selector(modelChosen(_:)), nil, on: chosen == nil, to: menu)
+        for model in models.prefix(14) { add(model.name, #selector(modelChosen(_:)), model.id, on: model.id == chosen, to: menu) }
+        if let chosen, !models.prefix(14).contains(where: { $0.id == chosen }) {
+            add(AshaChatModels.readable(chosen), #selector(modelChosen(_:)), chosen, on: true, to: menu)
+        }
+        add(ashaText("Another Model…"), #selector(anotherModel), to: menu)
+        let efforts = AshaChatModels.efforts(backend)
+        guard !efforts.isEmpty else { return }
+        let effort = AshaChatModels.usableEffort(backend)
+        menu.addItem(.separator())
+        add(ashaText("Thinking Effort"), nil, to: menu)
+        add(ashaText("As the Model Decides"), #selector(effortChosen(_:)), nil, on: effort == nil, to: menu)
+        for level in efforts { add(AshaChatModels.title(ofEffort: level), #selector(effortChosen(_:)), level, on: level == effort, to: menu) }
+    }
+
+    @objc private func modelChosen(_ sender: NSMenuItem) {
+        guard let backend else { return }
+        AshaChatModels.choose(sender.representedObject as? String, for: backend)
+        nameBackend()
+    }
+
+    @objc private func effortChosen(_ sender: NSMenuItem) {
+        guard let backend else { return }
+        AshaChatModels.setEffort(sender.representedObject as? String, for: backend)
+        nameBackend()
+    }
+
+    // A model that isn't in the list yet, by its exact name.
+    @objc private func anotherModel() {
+        guard let backend else { return }
+        let alert = NSAlert()
+        alert.messageText = ashaText("Another Model…")
+        alert.informativeText = ashaText("Its exact name, such as claude-opus-5-6.")
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.stringValue = AshaChatModels.chosen(backend) ?? ""
+        alert.accessoryView = field
+        alert.addButton(withTitle: ashaText("Use"))
+        alert.addButton(withTitle: ashaText("Cancel"))
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        AshaChatModels.choose(name.isEmpty ? nil : name, for: backend)
+        nameBackend()
     }
 
     @objc private func backendChosen(_ sender: NSMenuItem) {
@@ -502,26 +578,62 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
         let font = input.font ?? .systemFont(ofSize: 13)
         let line = NSLayoutManager().defaultLineHeight(for: font)
         let text = (input.currentEditor() as? NSTextView)?.string ?? input.stringValue
+        // A short text shares the line with the buttons; a longer one goes above
+        // them and has the whole width.
+        let beside = voiceButton.frame.minX - input.frame.minX - 8
+        let single = (text as NSString).size(withAttributes: [.font: font]).width
+        let across = beside > 0 && (text.contains("\n") || single > beside)
+        if across != inputBeside.isEmpty {
+            inputBeside = across ? [] : besideButtons
+            NSLayoutConstraint.deactivate(across ? besideButtons : aboveButtons)
+            NSLayoutConstraint.activate(across ? aboveButtons : besideButtons)
+            layoutSubtreeIfNeeded()
+        }
         let width = max(input.bounds.width - 4, 40)
         let measured = (text.isEmpty ? " " : text + (text.hasSuffix("\n") ? " " : ""))
             .boundingRect(with: NSSize(width: width, height: .greatestFiniteMagnitude),
                           options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font]).height
         let height = min(max(line, ceil(measured)), line * 8)
-        guard abs(inputHeight.constant - height) > 0.5 else { return }
-        inputHeight.constant = height
-        // Past eight lines the text scrolls inside the field.
-        input.cell?.isScrollable = measured > line * 8
-        layoutSubtreeIfNeeded()
+        // Never isScrollable, not even for a long text: turning it on turns wrapping
+        // off for good, and every later message ran on in one cut line.
+        input.cell?.wraps = true
+        let resized = abs(inputHeight.constant - height) > 0.5 || abs(editedWidth - input.bounds.width) > 0.5
+        if resized {
+            inputHeight.constant = height
+            layoutSubtreeIfNeeded()
+            editedWidth = input.bounds.width
+        }
+        guard let window, let editor = input.currentEditor() as? NSTextView, !editor.hasMarkedText() else { return }
         // The field editor keeps the frame it had when typing began, so new lines
         // stayed out of sight. Typing starts again in the new frame, with the
         // text and the caret where they were.
-        if let editor = input.currentEditor() as? NSTextView, !editor.hasMarkedText(), let window {
+        if resized {
             let range = editor.selectedRange()
             input.validateEditing()
             window.makeFirstResponder(nil)
             window.makeFirstResponder(input)
             input.currentEditor()?.selectedRange = range
-            (input.currentEditor() as? NSTextView)?.scrollRangeToVisible(range)
+        }
+        // The window's fields share one editor, and the address bar leaves it set
+        // for a single endless line.
+        guard let live = input.currentEditor() as? NSTextView, let container = live.textContainer, let clip = live.superview else { return }
+        live.isHorizontallyResizable = false
+        live.isVerticallyResizable = true
+        live.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        container.widthTracksTextView = true
+        if abs(live.frame.width - clip.bounds.width) > 0.5 { live.setFrameSize(NSSize(width: clip.bounds.width, height: live.frame.height)) }
+        live.scrollRangeToVisible(live.selectedRange())
+    }
+
+    // A narrower or wider chat wraps the text being written again too.
+    override func layout() {
+        super.layout()
+        guard !fitPending, abs(editedWidth - input.bounds.width) > 0.5 else { return }
+        fitPending = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.fitPending = false
+            self.fitInput()
         }
     }
 
@@ -923,6 +1035,17 @@ final class AshaChatPanel: NSView, NSTextFieldDelegate {
         closeButton.setAccessibilityLabel(closeButton.toolTip)
     }
 
+    // Under the player: the button that shares the sidebar brings the chat back to it.
+    func setDocked(_ on: Bool) {
+        guard on, !isLarge else { return }
+        splitButton.image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: nil)
+        splitButton.toolTip = ashaText("Move Chat to the Sidebar")
+        splitButton.setAccessibilityLabel(splitButton.toolTip)
+        closeButton.toolTip = ashaText("Close Chat")
+        closeButton.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: nil)
+        closeButton.setAccessibilityLabel(closeButton.toolTip)
+    }
+
     // MARK: Voice
 
     // Command-Shift-J: talk to the chat, or stop talking.
@@ -1276,6 +1399,49 @@ final class AshaMessageText: NSTextView {
     static var fontSize: CGFloat = 13
     private let color: NSColor
     private var wrapWidth: CGFloat = 240
+    // As the model wrote it, with its Markdown.
+    private var written = ""
+
+    static let link = NSAttributedString.Key("asha-link")
+    private static let marks = try! NSRegularExpression(pattern: "\\[([^\\[\\]\\n]+)\\]\\((https?://[^\\s()]*(?:\\([^\\s()]*\\)[^\\s()]*)*)\\)|\\*\\*([^*\\n]+)\\*\\*|https?://[^\\s<>()\\[\\]«»\"]+")
+
+    // Links and bold come out as such; anything else stays as written.
+    static func styled(_ text: String, color: NSColor) -> NSAttributedString {
+        let plain: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: fontSize), .foregroundColor: color]
+        let source = text as NSString
+        let out = NSMutableAttributedString()
+        var position = 0
+        func add(_ part: String, _ more: [NSAttributedString.Key: Any] = [:]) {
+            out.append(NSAttributedString(string: part, attributes: plain.merging(more) { $1 }))
+        }
+        func linked(_ address: String) -> [NSAttributedString.Key: Any] {
+            guard let url = URL(string: address) else { return [:] }
+            return [link: url, .underlineStyle: NSUnderlineStyle.single.rawValue, .toolTip: address]
+        }
+        for match in marks.matches(in: text, range: NSRange(location: 0, length: source.length)) {
+            add(source.substring(with: NSRange(location: position, length: match.range.location - position)))
+            position = match.range.location + match.range.length
+            if match.range(at: 1).location != NSNotFound {
+                add(source.substring(with: match.range(at: 1)), linked(source.substring(with: match.range(at: 2))))
+            } else if match.range(at: 3).location != NSNotFound {
+                add(source.substring(with: match.range(at: 3)), [.font: NSFont.systemFont(ofSize: fontSize, weight: .semibold)])
+            } else {
+                // A full stop after an address isn't part of it.
+                var address = source.substring(with: match.range)
+                while let last = address.last, ".,;:!?".contains(last) { address.removeLast(); position -= 1 }
+                add(address, linked(address))
+            }
+        }
+        add(source.substring(from: position))
+        return out
+    }
+
+    func link(at point: NSPoint) -> URL? {
+        guard bounds.contains(point), length > 0, let layout = layoutManager, let container = textContainer else { return nil }
+        let glyph = layout.glyphIndex(for: point, in: container)
+        guard layout.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container).insetBy(dx: -2, dy: -2).contains(point) else { return nil }
+        return textStorage?.attribute(Self.link, at: min(layout.characterIndexForGlyph(at: glyph), length - 1), effectiveRange: nil) as? URL
+    }
 
     init(_ text: String, color: NSColor) {
         self.color = color
@@ -1303,7 +1469,8 @@ final class AshaMessageText: NSTextView {
     var stringValue: String {
         get { string }
         set {
-            textStorage?.setAttributedString(NSAttributedString(string: newValue, attributes: [.font: NSFont.systemFont(ofSize: Self.fontSize), .foregroundColor: color]))
+            written = newValue
+            textStorage?.setAttributedString(Self.styled(newValue, color: color))
             invalidateIntrinsicContentSize()
         }
     }
@@ -1333,7 +1500,7 @@ final class AshaMessageText: NSTextView {
     }
     func refreshWrap() {
         if length > 0, (textStorage?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)?.pointSize != Self.fontSize {
-            textStorage?.addAttribute(.font, value: NSFont.systemFont(ofSize: Self.fontSize), range: NSRange(location: 0, length: length))
+            textStorage?.setAttributedString(Self.styled(written, color: color))
         }
         wrapWidth = 0
         updateWrapWidth()
@@ -1370,6 +1537,7 @@ final class AshaMessageText: NSTextView {
 // The scrolling content of the chat. A drag selects text from one message to
 // another, as on a web page; Command-C copies it, with a blank line between messages.
 final class AshaTranscriptView: NSView, NSMenuItemValidation {
+    private var pressed: NSPoint?
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
     // Option-Up and Option-Down pick a message; then the arrows move between
@@ -1473,6 +1641,7 @@ final class AshaTranscriptView: NSView, NSMenuItemValidation {
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
         pick(nil)
+        pressed = event.locationInWindow
         let texts = self.texts
         anchor = spot(event, in: texts)
         guard let anchor else { return select([]) }
@@ -1482,6 +1651,17 @@ final class AshaTranscriptView: NSView, NSMenuItemValidation {
             self.anchor = nil
         } else {
             select([])
+        }
+    }
+
+    // A click on a link opens it in a tab; a drag over one selects it.
+    override func mouseUp(with event: NSEvent) {
+        guard event.clickCount == 1, let pressed, hypot(event.locationInWindow.x - pressed.x, event.locationInWindow.y - pressed.y) < 4 else { return }
+        for text in texts {
+            if let url = text.link(at: text.convert(event.locationInWindow, from: nil)) {
+                NSApp.delegate?.application?(NSApp, open: [url])
+                return
+            }
         }
     }
 

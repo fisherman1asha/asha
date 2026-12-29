@@ -246,7 +246,7 @@ final class AshaChromeController: NSObject, WKNavigationDelegate {
 
     static var userStylesheetURL: URL? {
         (ProcessInfo.processInfo.environment["ASHA_SUPPORT_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("Asha Browser", isDirectory: true))?
+            .appendingPathComponent("Asha Browser", isDirectory: true).resolvingSymlinksInPath())?
             .appendingPathComponent("chrome.css")
     }
 

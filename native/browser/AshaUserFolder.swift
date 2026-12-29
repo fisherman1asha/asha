@@ -2,8 +2,8 @@ import AppKit
 import PDFKit
 
 // The User Folder: everything the user owns in Asha, in one plain folder —
-// chrome.css, Scripts, Extensions, settings.json, Downloads and Notes. ~/Asha
-// points to it, so it's one step away in Finder.
+// chrome.css, Scripts, Extensions, settings.json, Downloads and Notes. It is ~/Asha,
+// one step away in Finder.
 enum AshaUserFolder {
     static var url: URL { AshaChromeStyles.shared.folder }
     static var downloads: URL { sub("Downloads") }
@@ -22,14 +22,87 @@ enum AshaUserFolder {
         set { UserDefaults.standard.set(newValue, forKey: "asha-downloads-in-user-folder") }
     }
 
-    // ~/Asha, a link to the folder. Not for checks, which use their own folder.
-    static func linkInHome() {
+    // The folder is ~/Asha itself: everything Asha keeps in one place anyone can find.
+    // Where apps usually keep such things, deep in Library, is only a link to it. Runs
+    // before any file in it is opened. Not for checks, which use their own folder.
+    static func settleInHome() {
         guard ProcessInfo.processInfo.environment["ASHA_SUPPORT_DIR"] == nil else { return }
-        let link = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Asha")
-        guard (try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)) == nil,
-              !FileManager.default.fileExists(atPath: link.path) else { return }
-        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        try? FileManager.default.createSymbolicLink(at: link, withDestinationURL: url)
+        // Another Asha may be writing there right now; the next launch will do.
+        if let identifier = Bundle.main.bundleIdentifier, NSRunningApplication.runningApplications(withBundleIdentifier: identifier).count > 1 { return }
+        let files = FileManager.default
+        settle(inside: files.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Asha Browser"),
+               home: files.homeDirectoryForCurrentUser.appendingPathComponent("Asha"))
+        // Claude Code files its conversations by the folder they were held in.
+        let kept = files.homeDirectoryForCurrentUser.appendingPathComponent(".claude/projects")
+        func name(_ path: String) -> String { String(path.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" }) }
+        let home = files.homeDirectoryForCurrentUser.path
+        let old = kept.appendingPathComponent(name(home + "/Library/Application Support/Asha Browser/Chat")), new = kept.appendingPathComponent(name(home + "/Asha/Chat"))
+        if url.resolvingSymlinksInPath().path == home + "/Asha", files.fileExists(atPath: old.path), !files.fileExists(atPath: new.path) { try? files.moveItem(at: old, to: new) }
+    }
+
+    static func settle(inside: URL, home: URL) {
+        let files = FileManager.default
+        func leads(_ link: URL) -> String? { try? files.destinationOfSymbolicLink(atPath: link.path) }
+        func isThere(_ url: URL) -> Bool { files.fileExists(atPath: url.path) }
+        if leads(inside) != nil {
+            // Settled already. If ~/Asha was thrown away, an empty one takes its place.
+            if !isThere(inside), leads(home) == nil {
+                if !isThere(home) { try? files.createDirectory(at: home, withIntermediateDirectories: true) }
+                try? files.removeItem(at: inside)
+                try? files.createSymbolicLink(at: inside, withDestinationURL: home)
+            }
+            return
+        }
+        if leads(home) != nil {
+            // Until now it was the link; one that leads elsewhere is the user's own.
+            guard home.resolvingSymlinksInPath().path == inside.resolvingSymlinksInPath().path else { return }
+            guard (try? files.removeItem(at: home)) != nil else { return }
+        }
+        if isThere(inside) {
+            // Something else called Asha is there: the folder stays where it was.
+            guard !isThere(home) else { return }
+            guard (try? files.moveItem(at: inside, to: home)) != nil else {
+                try? files.createSymbolicLink(at: home, withDestinationURL: inside)
+                return
+            }
+        } else {
+            try? files.createDirectory(at: home, withIntermediateDirectories: true)
+            try? files.createDirectory(at: inside.deletingLastPathComponent(), withIntermediateDirectories: true)
+        }
+        if (try? files.createSymbolicLink(at: inside, withDestinationURL: home)) == nil, !isThere(inside) { try? files.moveItem(at: home, to: inside) }
+    }
+
+    // What only Asha needs is hidden in Finder, and a note says where everything is.
+    static func tidy() {
+        guard ProcessInfo.processInfo.environment["ASHA_SUPPORT_DIR"] == nil else { return }
+        let files = FileManager.default
+        let shown: Set<String> = ["chat", "history.json", "bookmarks.json"]
+        for item in (try? files.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? []
+        where ashaOwn.contains(item.lastPathComponent.lowercased()) && !shown.contains(item.lastPathComponent.lowercased()) {
+            var item = item, values = URLResourceValues()
+            values.isHidden = true
+            try? item.setResourceValues(values)
+        }
+        // Synced with the iPhone, the memory lives in iCloud Drive; here is a link to it.
+        let memory = url.appendingPathComponent("Memory.md")
+        if let synced = AshaPhoneSync.memoryFile, files.fileExists(atPath: synced.path), !files.fileExists(atPath: memory.path) {
+            try? files.removeItem(at: memory)
+            try? files.createSymbolicLink(at: memory, withDestinationURL: synced)
+        }
+        let note = url.appendingPathComponent(ashaText("Where Everything Is") + ".txt")
+        let text = ashaText("""
+        Everything Asha keeps is in this folder.
+
+        Memory.md: what the pigeon knows about you. Edit it or delete it.
+        Notes, Documents, Downloads, Lyrics: yours.
+        Chat: conversations with the pigeon.
+        history.json, bookmarks.json: history and bookmarks.
+        settings.json, shortcuts.txt, chrome.css: settings, keys and looks.
+        Mods, Scripts, Extensions: what you added to Asha.
+
+        Two things macOS keeps in its own places: passwords are in the keychain (Settings › Passwords in Asha), and sites' cookies are in WebKit's storage, so they don't end up in a folder that is easy to copy by accident.
+        """) + "\n"
+        if (try? String(contentsOf: note, encoding: .utf8)) != text { try? text.write(to: note, atomically: true, encoding: .utf8) }
     }
 
     static func open() { NSWorkspace.shared.open(url) }
@@ -49,8 +122,12 @@ enum AshaUserFolder {
         let base = url.standardizedFileURL.resolvingSymlinksInPath()
         let clean = path.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         let target = (clean.isEmpty ? base : base.appendingPathComponent(clean)).standardizedFileURL.resolvingSymlinksInPath()
-        guard target.path == base.path || target.path.hasPrefix(base.path + "/"), !isInternal(target) else { return nil }
-        return target
+        if target.path == base.path || target.path.hasPrefix(base.path + "/") { return isInternal(target) ? nil : target }
+        // Synced with the iPhone, these are links into iCloud Drive.
+        guard AshaPhoneSync.isOn else { return nil }
+        let cloud = AshaPhoneSync.cloud.standardizedFileURL.resolvingSymlinksInPath()
+        let shared = ["Notes", "Documents", "Memory.md"].map { cloud.appendingPathComponent($0).path }
+        return shared.contains { target.path == $0 || target.path.hasPrefix($0 + "/") } ? target : nil
     }
 
     // The text of a file: plain text, or what a PDF says.

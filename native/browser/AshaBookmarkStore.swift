@@ -14,7 +14,7 @@ struct AshaBookmark: Codable, Equatable {
 // Bookmarks live only in this file on this Mac, and are saved right after a change.
 final class AshaBookmarkStore {
     static let shared = AshaBookmarkStore(file: (ProcessInfo.processInfo.environment["ASHA_SUPPORT_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-        .appendingPathComponent("Asha Browser", isDirectory: true))?
+        .appendingPathComponent("Asha Browser", isDirectory: true).resolvingSymlinksInPath())?
         .appendingPathComponent("bookmarks.json"))
     static let changed = Notification.Name("AshaBookmarksChanged")
     static let maximumEntries = 5_000

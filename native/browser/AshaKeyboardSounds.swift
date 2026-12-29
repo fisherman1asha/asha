@@ -237,7 +237,7 @@ final class AshaKeyboardSounds {
         self.folder = folder
             ?? ProcessInfo.processInfo.environment["ASHA_SUPPORT_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true).appendingPathComponent("Sound Packs", isDirectory: true) }
             ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("Asha Browser/Sound Packs", isDirectory: true)
+                .appendingPathComponent("Asha Browser/Sound Packs", isDirectory: true).resolvingSymlinksInPath()
     }
 
     // MARK: Settings

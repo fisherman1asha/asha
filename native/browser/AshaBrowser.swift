@@ -834,6 +834,14 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         get { UserDefaults.standard.bool(forKey: "asha-chat-split") }
         set { UserDefaults.standard.set(newValue, forKey: "asha-chat-split") }
     }
+    // Or it sits under the music player's controls, and the tabs keep the sidebar.
+    private static var chatInPlayer: Bool {
+        get { UserDefaults.standard.bool(forKey: "asha-chat-in-player") }
+        set { UserDefaults.standard.set(newValue, forKey: "asha-chat-in-player") }
+    }
+    private var chatDocked: Bool { chatWanted && !chatTabShown && Self.chatInPlayer }
+    private var musicEdge: AshaSidebarEdge?
+    private lazy var musicPanelWidth = musicPanel.widthAnchor.constraint(equalToConstant: AshaMusicPanel.width)
     private var chatShownLarge = false
     // The full-window chat lies on its own glass, the window's own, under the
     // toolbar so the window's buttons stay where they are.
@@ -858,6 +866,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     private var tabDropHighlight: (view: NSView, color: CGColor?)?
     // The page when the tab runs on Blink; webView is nil then.
     private var blinkView: AshaBlinkView?
+    private var watchedMediaPage: URL?
     // Private windows keep WebKit: their data never touches the disk.
     private var usesBlink: Bool { !isPrivate && AshaEngine.current == .blink }
     private var observations: [NSKeyValueObservation] = []
@@ -1034,6 +1043,11 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         spaceBar.onMenu = { [weak self] in self?.showSpaceMenu($0, in: $1) }
         spaceBar.onAdd = { [weak self] in self?.newSpace() }
         spaceBar.onSwipe = { [weak self] in self?.selectAdjacentSpace($0) }
+        spaceBar.onMod = { AshaMods.shared.run($0) }
+        NotificationCenter.default.addObserver(forName: AshaMods.changed, object: nil, queue: .main) { [weak self] _ in
+            self?.commandCache = nil
+            self?.refreshSpaceBar()
+        }
         sidebar.addSubview(spaceBar)
         configureButton(chatButton, symbol: "bubble.left", action: #selector(toggleChat), help: AshaPigeon.title)
         if AshaPigeon.isOn { chatButton.image = AshaPigeon.icon }
@@ -1133,6 +1147,19 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
             if AshaTabSize.current == .icons { self.rootMaterial.layoutSubtreeIfNeeded(); self.drawTabs() }
         }
         sidebarEdge = edge
+        let playerEdge = AshaSidebarEdge()
+        playerEdge.isHidden = true
+        rootMaterial.addSubview(playerEdge)
+        NSLayoutConstraint.activate([
+            playerEdge.topAnchor.constraint(equalTo: musicColumn.topAnchor), playerEdge.bottomAnchor.constraint(equalTo: musicColumn.bottomAnchor),
+            playerEdge.centerXAnchor.constraint(equalTo: musicColumn.leadingAnchor), playerEdge.widthAnchor.constraint(equalToConstant: 8)
+        ])
+        playerEdge.onDrag = { [weak self] x in
+            guard let self, self.musicVisible else { return }
+            AshaMusicPanel.width = x.isNaN ? AshaMusicPanel.defaultWidth : self.rootMaterial.bounds.width - x
+            self.fitPlayer()
+        }
+        musicEdge = playerEdge
         NotificationCenter.default.addObserver(forName: AshaTabSize.changed, object: nil, queue: .main) { [weak self] _ in
             self?.lastTabsSnapshot = ""
             self?.renderTabs()
@@ -1178,7 +1205,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
             musicPanel.topAnchor.constraint(equalTo: musicColumn.topAnchor),
             musicPanel.leadingAnchor.constraint(equalTo: musicColumn.leadingAnchor),
             musicPanel.bottomAnchor.constraint(equalTo: musicColumn.bottomAnchor),
-            musicPanel.widthAnchor.constraint(equalToConstant: AshaMusicPanel.width),
+            musicPanelWidth,
             contentContainer.bottomAnchor.constraint(equalTo: rootMaterial.bottomAnchor),
             sidebar.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
             sidebar.leadingAnchor.constraint(equalTo: rootMaterial.leadingAnchor),
@@ -1671,13 +1698,13 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     @objc func toggleChat() {
         guard !isPrivate else { return }
         if chatWanted { showChat(false); return }
-        if !sidebarVisible { setSidebarVisible(true, animated: true) }
+        if !sidebarVisible, !Self.chatInPlayer { setSidebarVisible(true, animated: true) }
         showChat(true)
     }
 
     func showChats() {
         guard !isPrivate else { return }
-        if !sidebarVisible { setSidebarVisible(true, animated: true) }
+        if !sidebarVisible, !Self.chatInPlayer { setSidebarVisible(true, animated: true) }
         if !chatWanted { showChat(true) }
         chatPanel?.showChats()
     }
@@ -1685,14 +1712,14 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     // Files go to the chat; with none given, a file dialog opens.
     func attachFiles(_ urls: [URL]) {
         guard !isPrivate else { return }
-        if !sidebarVisible { setSidebarVisible(true, animated: true) }
+        if !sidebarVisible, !Self.chatInPlayer { setSidebarVisible(true, animated: true) }
         if !chatWanted { showChat(true) }
         chatPanel?.attachFiles(urls)
     }
 
     func toggleVoice() {
         guard !isPrivate else { return }
-        if !sidebarVisible { setSidebarVisible(true, animated: true) }
+        if !sidebarVisible, !Self.chatInPlayer { setSidebarVisible(true, animated: true) }
         if !chatWanted { showChat(true) }
         chatPanel?.toggleVoice()
     }
@@ -1733,7 +1760,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
             if let page = webView ?? blinkView { window?.makeFirstResponder(page) }
             return
         }
-        if !sidebarVisible { setSidebarVisible(true, animated: true) }
+        if !sidebarVisible, !Self.chatInPlayer { setSidebarVisible(true, animated: true) }
         if chatWanted || chatTabShown { chatPanel?.focusInput() } else { showChat(true) }
     }
 
@@ -1745,6 +1772,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
             if self.chatTabShown, let id = self.activeTabID { self.closeTab(id) } else { self.showChat(false) }
         }
         panel.onSplit = { [weak self] in
+            if self?.chatDocked == true { self?.moveChat(); return }
             Self.chatSplit.toggle()
             self?.applyChat()
         }
@@ -1768,11 +1796,38 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         panel.findBackends()
     }
 
+    // Between the sidebar and the player.
+    func moveChat() {
+        guard !isPrivate else { NSSound.beep(); return }
+        let toPlayer = !chatDocked
+        if chatTabShown, let id = activeTabID { closeTab(id) }
+        Self.chatInPlayer = toPlayer
+        if !toPlayer, !sidebarVisible { setSidebarVisible(true, animated: true) }
+        showChat(true)
+    }
+
+    // The page keeps a usable width whatever the player asks for.
+    private var shownPlayerWidth: CGFloat {
+        let room = rootMaterial.bounds.width - (sidebarVisible ? shownSidebarWidth : 0) - 280
+        return min(AshaMusicPanel.width, max(room, 240))
+    }
+
+    private func fitPlayer() {
+        let width = shownPlayerWidth
+        musicPanelWidth.constant = width
+        if musicVisible { musicWidthConstraint?.constant = width }
+        musicPanel.fit(width: width, chatBelow: chatDocked, height: musicColumn.bounds.height, chatAllowed: !isPrivate)
+        if chatDocked { rootMaterial.layoutSubtreeIfNeeded(); chatPanel?.refreshWrapping() }
+    }
+
     private func showChat(_ show: Bool) {
         if show, chatPanel == nil { makeChatPanel() }
         else if show, !chatWanted { chatPanel?.findBackends() }
+        // A player with no music, opened for the chat alone, closes with it.
+        let alone = !show && chatDocked && nowPlaying == nil
         chatWanted = show
         applyChat()
+        if alone { setMusicVisible(false, animated: true) }
         if show { chatPanel?.focusInput() }
     }
 
@@ -1782,11 +1837,12 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         let large = chatTabShown
         if large { makeChatPanel() }
         // In the sidebar when wanted there and its own tab isn't in front.
-        let side = chatWanted && !large
+        let docked = chatDocked
+        let side = chatWanted && !large && !docked
         if let panel = chatPanel {
-            let parent: NSView = webChromeVisible || large ? rootMaterial : sidebar
+            let parent: NSView = docked ? musicColumn : webChromeVisible || large ? rootMaterial : sidebar
             if panel.superview !== parent || large != chatShownLarge
-                || (webChromeVisible && rootMaterial.subviews.last(where: { $0 === panel || $0 === chrome?.webView }) !== panel) {
+                || (webChromeVisible && !docked && rootMaterial.subviews.last(where: { $0 === panel || $0 === chrome?.webView }) !== panel) {
                 panel.removeFromSuperview()
                 chatBackdrop.removeFromSuperview()
                 // Large, it takes the page's place; the tabs stay beside it.
@@ -1801,38 +1857,51 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
                         chatBackdrop.bottomAnchor.constraint(equalTo: rootMaterial.bottomAnchor)
                     ])
                 }
-                else if webChromeVisible, let web = chrome?.webView { rootMaterial.addSubview(panel, positioned: .above, relativeTo: web) }
+                else if webChromeVisible, !docked, let web = chrome?.webView { rootMaterial.addSubview(panel, positioned: .above, relativeTo: web) }
                 else { parent.addSubview(panel) }
                 tabsAboveChat?.isActive = false
                 let area: NSView = large ? contentContainer : sidebar
                 chatTop = large ? panel.topAnchor.constraint(equalTo: contentContainer.topAnchor) : panel.topAnchor.constraint(equalTo: area.topAnchor)
                 tabsAboveChat = spaceBar.bottomAnchor.constraint(equalTo: panel.topAnchor, constant: -2)
-                NSLayoutConstraint.activate([
+                if docked {
+                    // Gives way in a window too low for both.
+                    chatTop = panel.topAnchor.constraint(equalTo: musicPanel.controlsBottom, constant: 8)
+                    chatTop?.priority = .defaultHigh
+                    NSLayoutConstraint.activate([
+                        chatTop!,
+                        panel.leadingAnchor.constraint(equalTo: musicPanel.leadingAnchor),
+                        panel.trailingAnchor.constraint(equalTo: musicPanel.trailingAnchor),
+                        panel.bottomAnchor.constraint(equalTo: musicColumn.bottomAnchor, constant: -8)
+                    ])
+                } else { NSLayoutConstraint.activate([
                     chatTop!,
                     panel.leadingAnchor.constraint(equalTo: area.leadingAnchor),
                     panel.trailingAnchor.constraint(equalTo: area.trailingAnchor),
                     panel.bottomAnchor.constraint(equalTo: large ? rootMaterial.bottomAnchor : area.bottomAnchor, constant: -8)
-                ])
+                ]) }
                 chatShownLarge = large
             }
-            panel.isHidden = !(side || large) || (webChromeVisible && !sidebarVisible && !large)
+            panel.isHidden = !(side || large || docked) || (webChromeVisible && !sidebarVisible && !large && !docked)
             // The big chat has no divider over its header.
             panel.setLarge(large)
-            panel.setSplit(Self.chatSplit && !large)
+            panel.setSplit(Self.chatSplit && !large && !docked)
+            panel.setDocked(docked)
         }
         // A page raised beside the toolbar would show above the big chat.
         contentContainer.isHidden = large
         if large { findBar.isHidden = true }
         let split = side && Self.chatSplit
         let height = sidebar.bounds.height
-        chatTop?.constant = split ? (height * (1 - Self.chatShare)).rounded() : 0
+        chatTop?.constant = docked ? 8 : split ? (height * (1 - Self.chatShare)).rounded() : 0
         tabsToBottom.isActive = !split
         tabsAboveChat?.isActive = split
         if !webChromeVisible {
             for view in [bookmarksSection, tabsTitleLabel, newTabButton, tabsScroll] as [NSView?] { view?.isHidden = side && !split }
-            spaceBar.isHidden = side && !split || spaces.isEmpty
+            spaceBar.isHidden = side && !split || spaceBarEmpty
         }
         chatButton.isHidden = isPrivate || (side && !split) || webChromeVisible
+        fitPlayer()
+        if docked, !musicVisible { setMusicVisible(true, animated: true) } else { refreshMusic() }
         scheduleChromeSync()
     }
 
@@ -2157,12 +2226,15 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         renderTabs()
     }
 
+    private var modButtons: [AshaModCommand] { isPrivate ? [] : AshaMods.shared.buttons }
+    private var spaceBarEmpty: Bool { spaces.isEmpty && modButtons.isEmpty }
+
     private func refreshSpaceBar() {
-        spaceBarHeight.constant = spaces.isEmpty ? 0 : 32
-        spaceBar.isHidden = spaces.isEmpty || tabsScroll.isHidden
+        spaceBarHeight.constant = spaceBarEmpty ? 0 : 32
+        spaceBar.isHidden = spaceBarEmpty || tabsScroll.isHidden
         tabsTitleLabel?.stringValue = spaces.first { $0.id == spaceID }?.name ?? ashaText("Tabs")
-        guard !spaces.isEmpty else { return }
-        spaceBar.show(spaces, current: spaceID, palette: AshaThemeStore.shared.selected.palette, width: shownSidebarWidth)
+        guard !spaceBarEmpty else { return }
+        spaceBar.show(spaces, current: spaceID, mods: modButtons, palette: AshaThemeStore.shared.selected.palette, width: shownSidebarWidth)
     }
 
     private func showSpaceMenu(_ id: UUID, in view: NSView) {
@@ -2173,8 +2245,9 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         let icons = NSMenu()
         icons.autoenablesItems = false
         for icon in AshaSpace.icons {
-            let item = menuItem("", #selector(setSpaceIcon(_:)), icon, on: spaces.first { $0.id == id }?.icon == icon)
-            item.image = NSImage(systemSymbolName: icon, accessibilityDescription: icon)
+            // A menu item without a title draws nothing at all, its picture included.
+            let item = menuItem(AshaSpace.iconName(icon), #selector(setSpaceIcon(_:)), icon, on: spaces.first { $0.id == id }?.icon == icon)
+            item.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)
             icons.addItem(item)
         }
         let iconItem = NSMenuItem(title: ashaText("Icon"), action: nil, keyEquivalent: "")
@@ -2737,7 +2810,12 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
             if Self.showsPlayerOnPlay, !musicVisible, musicDismissedSource != id, view === webView || nowPlaying == id { setMusicVisible(true, animated: true) }
         }
         refreshMusic()
+        if !isPrivate, state.playing, !state.title.isEmpty, nowPlaying == id, modSong != state.title + state.artist {
+            modSong = state.title + state.artist
+            AshaMods.shared.fire("song", ["title": state.title, "artist": state.artist, "host": state.host])
+        }
     }
+    private var modSong = ""
 
     static let musicStarted = Notification.Name("AshaMusicStarted")
     static var oneTrackAtATime: Bool {
@@ -2832,6 +2910,8 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         case .close:
             musicDismissedSource = nowPlaying
             setMusicVisible(false, animated: true)
+        case .lyrics: toggleLyrics()
+        case .chat: moveChat()
         }
     }
 
@@ -2894,11 +2974,14 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
 
     func setMusicVisible(_ visible: Bool, animated: Bool) {
         musicVisible = visible
+        // The chat goes with the player it sits in.
+        if !visible, chatDocked { chatWanted = false; applyChat() }
+        musicEdge?.isHidden = !visible
         if visible { musicColumn.isHidden = false; refreshMusic() }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = animated ? 0.24 : 0
             context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            self.musicWidthConstraint?.animator().constant = visible ? AshaMusicPanel.width : 0
+            self.musicWidthConstraint?.animator().constant = visible ? self.shownPlayerWidth : 0
         } completionHandler: { [weak self] in
             guard let self, !self.musicVisible else { return }
             self.musicColumn.isHidden = true
@@ -2952,6 +3035,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
             view.stop()
             view.removeFromSuperview()
             lyricsView = nil
+            musicPanel.setLyricsShown(false)
             window?.makeFirstResponder(webView)
             return
         }
@@ -2966,6 +3050,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         view.onToggle = { [weak self] in self?.musicCommand(.toggle) }
         view.onClose = { [weak self] in self?.toggleLyrics() }
         lyricsView = view
+        musicPanel.setLyricsShown(true)
         refreshMusic()
         view.start { [weak self] in
             guard let self else { return 0 }
@@ -3017,8 +3102,15 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
 
     private func paletteCommands() -> [AshaCommand] {
         var commands = AshaCommandMatcher.menuCommands(NSApp.mainMenu, skipping: [
-            NSSelectorFromString("openRecent:"), NSSelectorFromString("openSavedBookmark:"), NSSelectorFromString("showCommands")
+            NSSelectorFromString("openRecent:"), NSSelectorFromString("openSavedBookmark:"), NSSelectorFromString("showCommands"), NSSelectorFromString("runMod:")
         ])
+        if !isPrivate {
+            for mod in AshaMods.shared.commands {
+                let word = mod.word.isEmpty ? nil : mod.word
+                commands.append(AshaCommand(id: "mod:" + mod.id, title: mod.title, detail: ashaText("Mod"), shortcut: mod.keys?.text ?? "", symbol: mod.symbol,
+                                            keyword: word, argumentHint: word.map { ashaText("Type %@ and the text", $0) } ?? "") { AshaMods.shared.run(mod.id, $0) })
+            }
+        }
         for tab in everyTab where tab.id != activeTabID {
             commands.append(AshaCommand(id: "tab:\(tab.id)", title: tab.title, detail: displayAddress(for: tab.url), keywords: [tab.url.absoluteString],
                                         symbol: "square.on.square") { [weak self] _ in self?.selectTab(tab.id) })
@@ -3205,6 +3297,15 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         switch selector {
         case #selector(NSResponder.moveUp(_:)): return suggestions.move(by: -1)
         case #selector(NSResponder.moveDown(_:)): return suggestions.move(by: 1)
+        case #selector(NSResponder.insertTab(_:)):
+            // Tab takes the completion as typed text; with none it goes down the list.
+            guard let completion = suggestionResult.completion, !completion.isEmpty else { return suggestions.isVisible && suggestions.move(by: 1) }
+            textView.string = typedAddress + completion
+            textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
+            suppressCompletion = true
+            controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: addressField))
+            return true
+        case #selector(NSResponder.insertBacktab(_:)): return suggestions.isVisible && suggestions.move(by: -1)
         case #selector(NSResponder.deleteBackward(_:)), #selector(NSResponder.deleteForward(_:)), #selector(NSResponder.deleteWordBackward(_:)):
             suppressCompletion = true
         case #selector(NSResponder.cancelOperation(_:)):
@@ -3438,7 +3539,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         tabsTitleLabel?.isHidden = hidden
         newTabButton.isHidden = hidden
         tabsScroll.isHidden = hidden
-        spaceBar.isHidden = hidden || spaces.isEmpty
+        spaceBar.isHidden = hidden || spaceBarEmpty
         bookmarksSection.isHidden = hidden
         // The page view must lie above the sidebar glass and below the page surface.
         if hidden { rootMaterial.addSubview(sidebar, positioned: .below, relativeTo: chrome?.webView) }
@@ -3503,8 +3604,8 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
             "sidebarWidth": Self.sidebarWidth,
             "tabSize": AshaTabSize.current.rawValue,
             "toolbarVisible": toolbarVisible,
-            "chat": ["available": !isPrivate, "open": chatWanted && !chatTabShown, "split": Self.chatSplit,
-                     "height": chatWanted && Self.chatSplit ? (sidebar.bounds.height * Self.chatShare).rounded() : 0] as [String: Any],
+            "chat": ["available": !isPrivate, "open": chatWanted && !chatTabShown && !chatDocked, "split": Self.chatSplit,
+                     "height": chatWanted && Self.chatSplit && !chatDocked ? (sidebar.bounds.height * Self.chatShare).rounded() : 0] as [String: Any],
             "placeholder": addressField.placeholderString ?? "",
             "addressTools": ["expanded": Self.addressToolsExpanded, "tip": addressToolsToggle.toolTip ?? ""] as [String: Any],
             "translation": ["available": Self.translationAvailable, "enabled": translateButton.isEnabled, "on": pageIsTranslated, "tip": translateButton.toolTip ?? ashaText("Translate Page")] as [String: Any],
@@ -3819,7 +3920,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
 
     private func showWebPage(_ url: URL) {
         // Documents are edited in WebKit, which saves them as they change.
-        if usesBlink, !AshaDocuments.isDocument(url), showBlinkPage(url) { return }
+        if usesBlink, !AshaDocuments.isDocument(url), !AshaEngine.needsWebKit(url), showBlinkPage(url) { return }
         releaseWebSurface()
         clearActiveSurface()
         let webView = ensureWebSurface()
@@ -3859,6 +3960,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
 
     private func showBlink(_ view: AshaBlinkView) {
         blinkView = view
+        watchedMediaPage = nil
         updateWindowOpacity()
         view.delegate = self
         pin(view)
@@ -3878,6 +3980,7 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
             }
             return
         }
+        if let url = view.currentURL, AshaEngine.needsWebKit(url) { moveToWebKit(from: view); return }
         if let url = view.currentURL, url != currentURL {
             currentURL = url
             activeTab?.history.replaceCurrent(url)
@@ -3891,9 +3994,45 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         window?.title = view.title.isEmpty ? appName : "\(view.title) — \(appName)"
         progress.doubleValue = view.progress
         progress.isHidden = !view.isLoading
-        if !view.isLoading { view.evaluateJavaScript(AshaFocusGuard.script + AshaHints.script) { _ in } }
+        if !view.isLoading {
+            view.evaluateJavaScript(AshaFocusGuard.script + AshaHints.script) { _ in }
+            watchMedia(in: view)
+        }
         updateNavigationButtons()
         scheduleChromeSync()
+    }
+
+    // This Chromium has no key to protected music and video, and not every codec. The
+    // first time a site's player gives up over that, the page reopens in WebKit, and the
+    // site stays there until Asha quits.
+    private func watchMedia(in view: AshaBlinkView) {
+        guard let url = view.currentURL, watchedMediaPage != url else { return }
+        watchedMediaPage = url
+        view.evaluateJavaScript(AshaEngine.mediaWatchScript) { [weak self, weak view] json in
+            guard let self, let view, self.blinkView === view else { return }
+            // Another page came, or nobody answered in time: ask again on this one.
+            guard view.currentURL?.host == url.host, let json, json.contains("\"ok\":\"webkit\"") else {
+                // Not at once: a page being closed answers from inside its own closing.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self, weak view] in
+                    guard let self, let view, self.blinkView === view, !view.isLoading else { return }
+                    self.watchedMediaPage = nil
+                    self.watchMedia(in: view)
+                }
+                return
+            }
+            if let host = url.host { AshaEngine.foundNeedingWebKit.insert(host) }
+            self.moveToWebKit(from: view)
+        }
+    }
+
+    private func moveToWebKit(from view: AshaBlinkView) {
+        // Chromium may be in the middle of telling us about this page.
+        DispatchQueue.main.async { [weak self, weak view] in
+            guard let self, let view, self.blinkView === view, let url = view.currentURL, AshaEngine.needsWebKit(url) else { return }
+            self.currentURL = url
+            self.activeTab?.history.replaceCurrent(url)
+            self.navigate(to: url, recordingHistory: false, countsAsVisit: false)
+        }
     }
 
     func blinkView(_ view: AshaBlinkView, open url: URL, inBackground background: Bool) {
@@ -3955,16 +4094,24 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
     // for the question.
     func askChat(about text: String, in title: String) {
         guard !isPrivate else { return }
-        if !sidebarVisible { setSidebarVisible(true, animated: true) }
+        if !sidebarVisible, !Self.chatInPlayer { setSidebarVisible(true, animated: true) }
         if !chatWanted { showChat(true) }
         let quote = text.isEmpty ? "" : "\n«\(text)»\n"
         chatPanel?.draft(ashaText("In the document “%@”:", title) + quote)
     }
 
+    // "Make a Mod…" in the menu: the pigeon hears what to make.
+    func askForMod() {
+        guard !isPrivate else { NSSound.beep(); return }
+        if !sidebarVisible, !Self.chatInPlayer { setSidebarVisible(true, animated: true) }
+        if !chatWanted { showChat(true) }
+        chatPanel?.draft(ashaText("Make a mod for Asha: "))
+    }
+
     // "What should I watch?" on the start page: the chat opens with the sentence begun.
     private func askToWatch() {
         guard !isPrivate else { return }
-        if !sidebarVisible { setSidebarVisible(true, animated: true) }
+        if !sidebarVisible, !Self.chatInPlayer { setSidebarVisible(true, animated: true) }
         if !chatWanted { showChat(true) }
         chatPanel?.draft(ashaText("Keep an eye on "))
     }
@@ -4580,7 +4727,10 @@ private final class BrowserWindowController: NSWindowController, NSWindowDelegat
         upgradedToHTTPS[ObjectIdentifier(webView)] = nil
         AshaFastFullscreen.apply(to: webView)
         guard webView === self.webView else { return }
-        if !isPrivate { passwordAutofill.pageChanged(webView, window: window) }
+        if !isPrivate {
+            passwordAutofill.pageChanged(webView, window: window)
+            AshaMods.shared.fire("page", ["url": webView.url?.absoluteString ?? "", "title": webView.title ?? ""])
+        }
         updateReaderButton()
         loadFavicon(from: webView)
     }
@@ -4997,7 +5147,10 @@ extension AppDelegate: AshaAgentHost {
                 self.agentSettle(window, id) { reply(.text("Done. Read the page again to see what changed.")) }
             }
 
-        case "list_commands", "run_command", "player", "chrome_css", "run_javascript":
+        case "user_folder", "document", "watcher", "report":
+            agentControl(tool, arguments, reply: reply)
+
+        case "list_commands", "run_command", "player", "mac", "user_script", "mods", "chrome_css", "run_javascript":
             guard AshaAgentServer.fullControl else {
                 reply(.error("Full Control is off. The user can turn it on in Asha's Settings › General."))
                 return
@@ -5127,6 +5280,9 @@ extension AppDelegate: AshaAgentHost {
                 let names = AshaUserScripts.files.map(\.lastPathComponent)
                 reply(.text("Folder: \(folder.path)\n" + (names.isEmpty ? "No scripts yet." : names.joined(separator: "\n"))))
             }
+        case "mods":
+            let result = AshaMods.shared.handle(arguments)
+            reply(result.ok ? .text(result.text) : .error(result.text))
         case "chrome_css":
             let styles = AshaChromeStyles.shared
             switch arguments["action"] as? String ?? "read" {
@@ -5156,6 +5312,54 @@ extension AppDelegate: AshaAgentHost {
     }
 }
 
+extension AppDelegate: AshaModHost {
+    private var modBrowser: BrowserWindowController? { active.flatMap { $0.isPrivate ? nil : $0 } ?? agentWindows.last }
+    var modWindow: NSWindow? { modBrowser?.window }
+
+    func modOpen(_ address: String, background: Bool) -> Bool {
+        guard let browser = modBrowser, let url = normalizedURL(address) else { return false }
+        let before = browser.agentActiveTab
+        browser.openInNewTab(url)
+        if background, let before { browser.agentSelect(before) }
+        return true
+    }
+    func modTabs() -> [[String: Any]] {
+        (modBrowser?.agentTabs ?? []).map { ["id": $0.id.uuidString, "title": $0.title, "url": $0.url.absoluteString, "active": $0.active] }
+    }
+    func modSelect(_ id: String) -> Bool {
+        guard let browser = modBrowser, let id = UUID(uuidString: id), browser.agentHas(id) else { return false }
+        browser.agentSelect(id)
+        return true
+    }
+    func modClose(_ id: String) -> Bool {
+        guard let browser = modBrowser, let id = UUID(uuidString: id), browser.agentHas(id) else { return false }
+        browser.agentClose(id)
+        return true
+    }
+    // Mods don't run mods: two calling each other would never end.
+    func modRun(_ id: String, _ argument: String) -> Bool {
+        guard !id.hasPrefix("mod:"), let command = modBrowser?.agentCommands.first(where: { $0.id == id || $0.title == id }), !command.id.hasPrefix("mod:") else { return false }
+        DispatchQueue.main.async { command.run(argument) }
+        return true
+    }
+    func modPage(_ code: String, _ reply: @escaping (Any?, String?) -> Void) {
+        guard let browser = modBrowser, let tab = browser.agentActiveTab else { reply(nil, "No page is open."); return }
+        browser.agentEvaluate(tab, "(async () => {\n\(code)\n})()", completion: reply)
+    }
+    func modPlayer(_ action: String) {
+        let player = listeningWindow ?? modBrowser
+        switch action {
+        case "play_pause": player?.musicPlayPause()
+        case "next": player?.musicNext()
+        case "previous": player?.musicPrevious()
+        case "louder": player?.musicVolume(by: 0.1)
+        case "quieter": player?.musicVolume(by: -0.1)
+        case "mute": player?.musicMute()
+        default: break
+        }
+    }
+}
+
 private final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static let recentHistoryTag = 7_001
     private static let recentHistoryCount = 15
@@ -5167,6 +5371,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
     private var historyMenu: NSMenu?
     private var pageFilterMenu: NSMenu?
     private var bookmarksMenu: NSMenu?
+    private var modsMenu: NSMenu?
     private var windows: [BrowserWindowController] = []
     private var active: BrowserWindowController?
     // Links that arrive before a window is open.
@@ -5181,7 +5386,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
             self?.browser?.window?.makeKeyAndOrderFront(nil)
             self?.browser?.toggleVoice()
         }
-        AshaUserFolder.linkInHome()
+        AshaUserFolder.tidy()
+        AshaPairMac.shared.start()
         NotificationCenter.default.addObserver(forName: AshaDocuments.changedOnDisk, object: nil, queue: .main) { [weak self] note in
             guard let file = note.object as? URL else { return }
             self?.windows.forEach { $0.reloadIfShowing(file) }
@@ -5235,6 +5441,8 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         pendingURLs.removeAll()
         NSApp.activate(ignoringOtherApps: true)
         buildMenu()
+        NotificationCenter.default.addObserver(forName: AshaMods.changed, object: nil, queue: .main) { [weak self] _ in self?.fillModsMenu() }
+        AshaMods.shared.start(host: self)
         resourcePressure.start()
         AshaAgentServer.shared.host = self
         AshaAgentServer.shared.startIfEnabled()
@@ -5462,6 +5670,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
 
         let app = submenu(appName)
         add(app, "Settings…", #selector(showSettings), ",")
+        add(app, "Make Asha the Default Browser", #selector(makeDefault))
         add(app, "Flags", #selector(showFlags))
         app.addItem(.separator())
         add(app, ashaText("Hide %@", appName), #selector(NSApplication.hide(_:)), "h", id: "Hide Asha")
@@ -5612,8 +5821,14 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         add(music, "Next Speed", #selector(musicNextMode), "l", [.command, .control])
         add(music, "Show or Hide Player", #selector(toggleMusicPanel), "m", [.command, .control])
         add(music, "Show or Hide Lyrics", #selector(toggleLyrics), "t", [.command, .control])
+        add(music, "Move Chat to Player or Sidebar", #selector(moveChat))
         music.addItem(.separator())
         add(music, "Background Listening", #selector(toggleBackgroundListening), "b", [.command, .control])
+
+        let mods = submenu("Mods")
+        add(mods, "Make a Mod…", #selector(makeMod))
+        add(mods, "Open Mods Folder", #selector(openModsFolder))
+        modsMenu = mods
 
         let help = submenu("Help")
         add(help, "Meet the Pigeon", #selector(meetPigeon))
@@ -5628,7 +5843,31 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
         AshaShortcuts.shared.attach(to: main)
     }
 
+    // The mods' commands come first, then Asha's own two lines.
+    private func fillModsMenu() {
+        guard let menu = modsMenu else { return }
+        while menu.items.count > 2 { menu.removeItem(at: 0) }
+        let commands = AshaMods.shared.commands
+        for (index, command) in commands.enumerated() {
+            let item = NSMenuItem(title: command.title, action: #selector(runMod(_:)), keyEquivalent: command.keys?.key ?? "")
+            item.keyEquivalentModifierMask = command.keys?.modifiers ?? []
+            item.image = NSImage(systemSymbolName: command.symbol, accessibilityDescription: nil)
+            item.representedObject = command.id
+            menu.insertItem(item, at: index)
+        }
+        if !commands.isEmpty { menu.insertItem(.separator(), at: commands.count) }
+    }
+
+    @objc private func runMod(_ sender: NSMenuItem) { if let id = sender.representedObject as? String { AshaMods.shared.run(id) } }
+    @objc private func makeMod() { browser?.askForMod() }
+    @objc private func openModsFolder() { NSWorkspace.shared.open(AshaMods.folder) }
     @objc private func showSettings() { browser?.showSettings() }
+    @objc private func makeDefault() {
+        guard AshaSettingsWindow.isDefaultBrowser else { return AshaSettingsWindow.becomeDefaultBrowser() }
+        let alert = NSAlert()
+        alert.messageText = ashaText("Asha is your default browser.")
+        alert.runModal()
+    }
     @objc private func meetPigeon() { showWelcome() }
     @discardableResult
     private func showWelcome() -> Bool {
@@ -5783,6 +6022,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate
     @objc private func musicNextMode() { browser?.musicNextMode() }
     @objc private func toggleMusicPanel() { browser?.toggleMusicPanel() }
     @objc private func toggleLyrics() { browser?.toggleLyrics() }
+    @objc private func moveChat() { browser?.moveChat() }
     @objc private func findInPage() { browser?.findInPage() }
     @objc private func findNext() { browser?.findStep(forward: true) }
     @objc private func findPrevious() { browser?.findStep(forward: false) }
@@ -5818,6 +6058,8 @@ struct AshaBrowserMain {
         if !CommandLine.arguments.contains("--self-test") { AshaReset.runIfAsked() }
         // Then bring over what Apsa saved.
         if !CommandLine.arguments.contains("--self-test") { AshaMigration.run() }
+        // And make ~/Asha the folder itself.
+        if !CommandLine.arguments.contains("--self-test") { AshaUserFolder.settleInHome() }
         if CommandLine.arguments.contains("--self-test") {
             let sel = NSSelectorFromString("showCorrectionIndicatorOfType:primaryString:alternativeStrings:forStringInRect:view:completionHandler:")
             let before = class_getInstanceMethod(NSSpellChecker.self, sel).map(method_getImplementation)

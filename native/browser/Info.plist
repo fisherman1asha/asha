@@ -67,10 +67,16 @@
 	<string>1</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>With Option-Command-O, Asha attaches the files selected in Finder to the chat.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Asha passes bookmarks, history and passwords straight to your iPhone over your Wi-Fi.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_asha-sync._tcp</string>
+	</array>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Asha listens while you talk with the chat, and only then.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Asha turns what you say to the chat into text, on this Mac when it can.</string>
+	<string>Asha turns what you say to the chat, and songs you ask it to write down, into text, on this Mac when it can.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Asha filters the sound of its own pages for listening modes such as Muffled and Bass Boost. Nothing is recorded or saved.</string>
 	<key>LSMinimumSystemVersion</key>

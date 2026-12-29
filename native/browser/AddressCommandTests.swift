@@ -72,7 +72,7 @@ final class Target: NSObject {
         precondition(bar.first == nil && bar.more.map(\.command.id) == ["reopen"], "strong match: \(bar.more.map(\.command.id))")
         precondition(AshaCommandMatcher.addressBarMatches("youtube.com", commands).more.isEmpty, "addresses don't pull commands")
         precondition(AshaCommandMatcher.addressBarMatches("r", commands).more.isEmpty, "one letter is too little")
-        precondition(AshaCommandMatcher.addressBarMatches("cu", commands).more.first?.command.id == "copy-url", "keyword alias")
+        precondition(AshaCommandMatcher.addressBarMatches("cu", commands).more.isEmpty, "two letters are too little")
         precondition(AshaCommandMatcher.addressBarMatches("mode", commands).more.first?.command.id == "reader", "word start of 3+ letters")
         precondition(AshaCommandMatcher.addressBarMatches("ode", commands).more.isEmpty, "letters inside a word don't count")
         precondition(AshaCommandMatcher.addressBarMatches("rea", commands).more.contains { $0.command.id == "reader" })

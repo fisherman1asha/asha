@@ -21,19 +21,28 @@ import AppKit
         let search = { (q: String) in AshaSuggestionEngine.searchURL(q) }
 
         // Inline completion picks the most used site and keeps its real address.
-        var r = engine.suggest("y", defaultURL: nil, searchName: "S")
-        precondition(r.completion == "outube.com", "y → youtube.com, got \(r.completion ?? "nil")")
+        precondition(engine.suggest("y", defaultURL: nil, searchName: "S").completion == nil, "one letter is too little")
+        var r = engine.suggest("yo", defaultURL: nil, searchName: "S")
+        precondition(r.completion == "utube.com", "yo → youtube.com, got \(r.completion ?? "nil")")
         precondition(r.completionURL?.absoluteString == "https://www.youtube.com/")
         precondition(r.rows.first?.kind == .go && r.rows.first?.url.absoluteString == "https://www.youtube.com/")
-        precondition(engine.suggest("ya", defaultURL: nil, searchName: "S").completion == "ndex.ru")
+        precondition(engine.suggest("ya", defaultURL: nil, searchName: "S").completion == nil, "a rare site doesn't take over")
+        precondition(engine.suggest("yandex.", defaultURL: nil, searchName: "S").completion == "ru")
         precondition(engine.suggest("YOU", defaultURL: nil, searchName: "S").completion == "tube.com", "case-insensitive")
-        precondition(engine.suggest("loc", defaultURL: nil, searchName: "S").completion == "alhost:3000")
+        precondition(engine.suggest("loc", defaultURL: nil, searchName: "S").completion == nil)
         // Past the site name a whole address completes.
         r = engine.suggest("youtube.com/w", defaultURL: nil, searchName: "S")
         precondition(r.completion == "atch?v=1" && r.completionURL?.absoluteString == "https://www.youtube.com/watch?v=1", "path completion: \(r.completion ?? "nil")")
-        precondition(engine.suggest("youtube.com", defaultURL: nil, searchName: "S").completion == "/watch?v=1")
+        precondition(engine.suggest("youtube.com", defaultURL: nil, searchName: "S").completion == nil, "the site, not its last page")
         precondition(engine.suggest("y", defaultURL: nil, searchName: "S", completing: false).completion == nil, "no completion when deleting")
         precondition(engine.suggest("zzz", defaultURL: search("zzz"), searchName: "S").completion == nil)
+
+        // The site itself, not a place on its page visited before.
+        let arc = AshaSuggestionEngine(AshaSuggestionInput(history: visit("https://arc.net/#sidebar", "Arc", daysAgo: 0, times: 9), bookmarks: [], tabs: [], now: now))
+        r = arc.suggest("arc.net", defaultURL: URL(string: "https://arc.net"), searchName: "S")
+        precondition(r.completion == nil && r.rows.first?.url.absoluteString == "https://arc.net")
+        precondition(!r.rows.contains { $0.url.absoluteString.contains("#") } && r.rows.count == 1)
+        precondition(ashaWithoutAnchor("https://a.b/#/inbox") == "https://a.b/#/inbox" && ashaWithoutAnchor("https://a.b/c#d") == "https://a.b/c")
 
         // Without a completion the first row is what Return does.
         r = engine.suggest("swift language", defaultURL: search("swift language"), searchName: "Search")

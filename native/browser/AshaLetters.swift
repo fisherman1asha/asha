@@ -122,7 +122,7 @@ final class AshaLettersView: NSView, WKScriptMessageHandler, WKNavigationDelegat
     private static func homeSetup() -> [String: Any] {
         let palette = AshaThemeStore.shared.selected.palette
         return ["mode": "home", "language": AshaLanguage.current.rawValue, "name": userName, "sources": [String](),
-                "report": AshaReport.shared.page(),
+                "report": AshaReport.shared.page(), "bedtime": AshaFlags.shared.isEnabled(AshaFlags.bedtime),
                 "colors": ["bg": "transparent", "ink": css(palette.text), "dim": css(palette.secondary)]]
     }
 
@@ -158,17 +158,19 @@ final class AshaWelcome {
     private var done: (() -> Void)?
 
     var wasSeen: Bool { UserDefaults.standard.bool(forKey: Self.seenKey) }
+    private static var systemIsRussian: Bool { AshaLanguage.systemLanguage?.hasPrefix("ru") == true }
 
     // False when there is nowhere to show it.
     @discardableResult
     func show(over window: NSWindow?, done: @escaping () -> Void) -> Bool {
         guard view == nil, let window, let content = window.contentView else { return view != nil }
-        let language = UserDefaults.standard.string(forKey: "asha-browser-language")
-            ?? (AshaLanguage.systemLanguage.map { $0.hasPrefix("ru") } == true ? "ru" : "en")
-        let engines = AshaBlinkEngine.isAvailable ? AshaEngine.allCases.map(\.rawValue) : []
-        guard let made = AshaLettersView(["mode": "welcome", "language": language, "sources": [String](), "engines": engines]) else { return false }
+        // He greets in English, or in Russian on a Russian Mac, whatever was chosen before:
+        // the language is his first question.
+        let dark = AshaThemeStore.systemIsDark
+        guard let made = AshaLettersView(["mode": "welcome", "language": Self.systemIsRussian ? "ru" : "en", "sources": [String](),
+                                          "colors": dark ? ["bg": "#0b0b0c", "ink": "#f6f6f4", "dim": "#a2a2a8"] : [String: String]()]) else { return false }
         made.wantsLayer = true
-        made.layer?.backgroundColor = NSColor.white.cgColor
+        made.layer?.backgroundColor = (dark ? NSColor(ashaHex: 0x0B0B0C) : .white).cgColor
         made.onMessage = { [weak self] in self?.received($0, $1) }
         content.addSubview(made, positioned: .above, relativeTo: nil)
         NSLayoutConstraint.activate([
@@ -231,6 +233,8 @@ final class AshaWelcome {
         guard let view else { return }
         self.view = nil
         UserDefaults.standard.set(true, forKey: Self.seenKey)
+        // Skipped before the question about the language: the Mac's own answers it.
+        if UserDefaults.standard.string(forKey: "asha-browser-language") == nil { AshaLanguage.saved = Self.systemIsRussian ? .russian : .english }
         let done = done
         self.done = nil
         NSAnimationContext.runAnimationGroup({ context in

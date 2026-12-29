@@ -11,7 +11,7 @@ struct AshaHistoryEntry: Codable, Equatable {
 // background shortly after they happen and once more when the app quits.
 final class AshaHistoryStore {
     static let shared = AshaHistoryStore(file: (ProcessInfo.processInfo.environment["ASHA_SUPPORT_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-        .appendingPathComponent("Asha Browser", isDirectory: true))?
+        .appendingPathComponent("Asha Browser", isDirectory: true).resolvingSymlinksInPath())?
         .appendingPathComponent("history.json"))
     static let changed = Notification.Name("AshaHistoryChanged")
     static let maximumEntries = 5_000
@@ -83,12 +83,24 @@ final class AshaHistoryStore {
         didChange()
     }
 
+    // The two devices' history, already put together; known entries keep their identity.
+    func adopt(_ visits: [AshaPairVisit]) {
+        var ids: [String: UUID] = [:]
+        for entry in entries { ids[entry.url + "|\(Int(entry.date.timeIntervalSince1970))"] = entry.id }
+        entries = visits.sorted { $0.date > $1.date }.prefix(Self.maximumEntries).map {
+            AshaHistoryEntry(id: ids[$0.url + "|\(Int($0.date.timeIntervalSince1970))"] ?? UUID(), url: $0.url, title: String($0.title.prefix(500)), date: $0.date)
+        }
+        didChange()
+    }
+
     func remove(_ id: UUID) {
+        NotificationCenter.default.post(name: Self.forgotten, object: self, userInfo: ["entries": entries.filter { $0.id == id }])
         entries.removeAll { $0.id == id }
         didChange()
     }
 
     func clear() {
+        NotificationCenter.default.post(name: Self.forgotten, object: self)
         entries = []
         didChange()
     }

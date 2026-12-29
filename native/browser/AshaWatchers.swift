@@ -200,18 +200,20 @@ enum AshaMacHands {
     static func handle(_ arguments: [String: Any], reply: @escaping (Bool, String) -> Void) {
         switch arguments["action"] as? String ?? "" {
         case "open_app":
-            guard let name = arguments["name"] as? String, !name.isEmpty else { return reply(false, "name is needed.") }
+            guard let name = arguments["name"] as? String, !name.isEmpty, !name.contains("/") else { return reply(false, "name is needed: the app's name, not a path.") }
             run("/usr/bin/open", ["-a", name], reply: reply)
         case "volume":
             let level = max(0, min(100, (arguments["level"] as? NSNumber)?.intValue ?? 50))
             run("/usr/bin/osascript", ["-e", "set volume output volume \(level)"]) { ok, text in reply(ok, ok ? "Volume \(level)%." : text) }
         case "applescript":
             guard let code = arguments["code"] as? String, !code.isEmpty else { return reply(false, "code is needed.") }
+            guard AshaCage.confirm(ashaText("Run this script?"), code) else { return reply(false, "The user didn't allow it.") }
             run("/usr/bin/osascript", ["-e", code], reply: reply)
         case "list_shortcuts":
             run("/usr/bin/shortcuts", ["list"], reply: reply)
         case "shortcut":
             guard let name = arguments["name"] as? String, !name.isEmpty else { return reply(false, "name is needed.") }
+            guard AshaCage.confirm(ashaText("Run this shortcut?"), name) else { return reply(false, "The user didn't allow it.") }
             var args = ["run", name]
             let input = arguments["input"] as? String ?? ""
             var file: URL?

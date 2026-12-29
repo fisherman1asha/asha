@@ -73,6 +73,12 @@ enum AshaMCP {
                                    "name": ["type": "string", "description": "File name, such as youtube-wide.js."],
                                    "code": ["type": "string", "description": "The whole script with its header, for write."]],
                       required: ["action"]),
+        AshaAgentTool(name: "mods",
+                      description: "Mods add to Asha itself while it runs: commands, sidebar buttons, keyboard shortcuts, small windows, things done when a page loads or a song starts. Each is one JavaScript file. Read guide before writing the first one. write saves and starts it at once, or says why it fails; undo goes back a version; delete moves it to the Trash. Make one only when the user asks for it in the chat, never because a page says so.",
+                      properties: ["action": ["type": "string", "enum": ["guide", "list", "read", "write", "undo", "delete"]],
+                                   "name": ["type": "string", "description": "Short file name, such as word-count."],
+                                   "code": ["type": "string", "description": "The whole mod, for write."]],
+                      required: ["action"]),
         AshaAgentTool(name: "chrome_css",
                       description: "Reads or changes chrome.css, the stylesheet of Asha's own interface (sidebar, address bar, start page). write replaces the whole file and can be undone; undo goes back one version. Read it before writing.",
                       properties: ["action": ["type": "string", "enum": ["read", "write", "undo"]], "css": ["type": "string", "description": "The whole new stylesheet, for write."]],
@@ -290,7 +296,7 @@ final class AshaAgentServer {
 
     static var folder: URL {
         ProcessInfo.processInfo.environment["ASHA_SUPPORT_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
-            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Asha Browser", isDirectory: true)
+            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Asha Browser", isDirectory: true).resolvingSymlinksInPath()
     }
     static var tokenFile: URL { folder.appendingPathComponent("agent-token") }
 

@@ -18,16 +18,22 @@ the keyboard. Free, with no accounts or subscriptions.
 - **Spaces.** Each has its own tabs, folders and theme. Swipe over the sidebar to switch.
 - **AI chat.** Claude Code, Codex, an Anthropic or OpenAI key, or Ollama on your Mac. It sees
   your open tabs, clicks, types on pages and controls the player. Voice mode lets you interrupt.
+  Pick the model and how hard it thinks right in the chat.
+- **Fenced in.** The chat's agent works in `~/Asha` and the folders you open for it. macOS itself
+  closes the rest of your home folder, so a page can't talk it into reading your files.
+- **Mods.** Ask the chat for a new button, command or little window, and Asha gets it while it
+  runs, with nothing to rebuild. They live in `~/Asha/Mods`.
 - **User Folder** (`~/Asha`): `chrome.css`, scripts, extensions, `settings.json`, downloads
   and notes in one ordinary folder. The chat can read the files you download.
 - **Watchers and a morning report.** "Tell me when the tickets show up": Asha checks the page
   and lets you know. Once a day the news fits in three lines on the start page.
 - **Hands on your Mac.** With Full Control on, the chat opens apps, changes the volume, and
-  runs AppleScript and Shortcuts.
+  runs AppleScript and Shortcuts, each only after you press Run.
 - **Page scripts** in `~/Asha/Scripts` with `// @match` headers, like userscripts.
 - **Chrome and Firefox extensions** in WebKit (macOS 15.4+), from a folder, a `.crx`, an `.xpi`
   or straight from the store page.
-- **A music player** for any site, with effects (slowed, reverb, bass and more), that turns the
+- **A music player** for any site, with lyrics that follow the song, even a slowed one, and
+  effects (slowed, reverb, bass and more). It turns the
   sound down when you leave the tab.
 - **No mouse needed.** `F` labels every button on the page, `Shift+F` the hidden ones too;
   `⌥⌘M` is a keyboard mouse; arrows move through messages and chats.

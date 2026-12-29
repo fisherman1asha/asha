@@ -75,7 +75,7 @@ struct AshaSavedWindow: Codable, Equatable {
 // so a restored tab costs nothing until it is opened.
 final class AshaSessionStore {
     static let shared = AshaSessionStore(file: (ProcessInfo.processInfo.environment["ASHA_SUPPORT_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-        .appendingPathComponent("Asha Browser", isDirectory: true))?
+        .appendingPathComponent("Asha Browser", isDirectory: true).resolvingSymlinksInPath())?
         .appendingPathComponent("session.json"))
     private static let enabledKey = "asha-browser-restore-tabs"
     private static let maximumTabsPerWindow = 500

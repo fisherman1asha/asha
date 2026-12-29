@@ -210,6 +210,90 @@ private let russianStrings: [String: String] = [
     "Lo-fi": "Лоу-фай",
     "Now Playing": "Сейчас играет",
     "Lyrics": "Текст песни",
+    "Not This Song": "Не та песня",
+    "Look for other words. The present ones go to the Trash.": "Поискать другой текст. Нынешний уйдёт в Корзину.",
+    "Write Down by Ear": "Записать на слух",
+    "Stop Listening": "Хватит слушать",
+    "Asha listens to the song and writes the words as it plays. It mishears some.": "Asha слушает песню и записывает слова по ходу. Кое-что она расслышит не так.",
+    "The Song's Language": "Язык песни",
+    "Words fitted to this version: ×%@": "Текст подогнан под эту версию: ×%@",
+    "Listening. Words appear here as they are sung.": "Слушаю. Слова появятся здесь, как только их споют.",
+    "Asha can't hear this page. Allow it in System Settings → Privacy & Security → Screen & System Audio Recording.": "Asha не слышит эту страницу. Разреши ей в Системных настройках → Конфиденциальность и безопасность → Запись экрана и системного звука.",
+    "Mods": "Моды",
+    "Mod": "Мод",
+    "Make a Mod…": "Сделать мод…",
+    "Open Mods Folder": "Открыть папку модов",
+    "Make a mod for Asha: ": "Сделай мод для Asha: ",
+    "Type %@ and the text": "Набери %@ и текст",
+    "The mod “%@” stumbled": "Мод «%@» споткнулся",
+    "Changing Asha itself": "Меняю саму Asha",
+    "Folders for the Agent": "Папки для агента",
+    "With Full Control the chat's agent works in ~/Asha and in the folders you open here. macOS closes the rest of your home folder to it and to everything it starts.": "С полным доступом агент из чата работает в ~/Asha и в папках, которые ты откроешь здесь. Остальную домашнюю папку macOS закрывает от него и от всего, что он запускает.",
+    "Only ~/Asha": "Только ~/Asha",
+    "Add Folder…": "Добавить папку…",
+    "The agent will be able to read and change everything in this folder.": "Агент сможет читать и менять всё в этой папке.",
+    "That folder is too wide": "Слишком широко",
+    "Choose a project's folder rather than the whole home folder or Library.": "Выбери папку проекта, а не всю домашнюю папку или Library.",
+    "Run this script?": "Выполнить этот скрипт?",
+    "Run this shortcut?": "Выполнить эту команду?",
+    "Run": "Выполнить",
+    "Close": "Закрыть",
+    "Don't Run": "Не выполнять",
+    "Bookmarks, History and Passwords": "Закладки, история и пароли",
+    "Your iPhone and this Mac pass them straight to each other over your Wi-Fi, encrypted, with no account and no server. Passwords go only when you ask on the iPhone, after Face ID.": "Айфон и этот Мак передают их друг другу напрямую по твоему Wi-Fi, в зашифрованном виде, без аккаунта и сервера. Пароли уходят, только когда ты попросишь на айфоне и подтвердишь Face ID.",
+    "iPhone Connected…": "Айфон подключён…",
+    "Connect iPhone…": "Подключить айфон…",
+    "Connect iPhone": "Подключить айфон",
+    "iPhone connected": "Айфон подключён",
+    "The iPhone is connected": "Айфон подключён",
+    "Last sync: %@": "Последняя синхронизация: %@",
+    "Connect Another iPhone…": "Подключить другой…",
+    "Disconnect": "Отключить",
+    "QR code": "QR-код",
+    "To connect an iPhone, set a login password on your Mac.": "Чтобы подключить айфон, задай на Маке пароль для входа.",
+    "show the code that connects your iPhone": "показать код, который подключает айфон",
+    "On the iPhone, open Asha › Settings › Connect to Mac and point the camera here. Both need the same Wi-Fi. Don't show this code to anyone: it opens your history, bookmarks and passwords.": "На айфоне открой Asha › Настройки › «Подключить Мак» и наведи камеру сюда. Нужен один и тот же Wi-Fi. Никому не показывай этот код: он открывает твою историю, закладки и пароли.",
+    "No Thinking": "Без рассуждений",
+    "Minimal": "Минимальное",
+    "Thinking Effort": "Рассуждение",
+    "Low": "Низкое",
+    "Medium": "Среднее",
+    "High": "Высокое",
+    "Very High": "Очень высокое",
+    "Maximum Effort": "Максимум",
+    "Default Model": "По умолчанию",
+    "Another Model…": "Другая модель…",
+    "As the Model Decides": "На усмотрение модели",
+    "Its exact name, such as claude-opus-5-6.": "Точное название, например claude-opus-5-6.",
+    "Use": "Выбрать",
+    "Where Everything Is": "Где что лежит",
+    """
+    Everything Asha keeps is in this folder.
+
+    Memory.md: what the pigeon knows about you. Edit it or delete it.
+    Notes, Documents, Downloads, Lyrics: yours.
+    Chat: conversations with the pigeon.
+    history.json, bookmarks.json: history and bookmarks.
+    settings.json, shortcuts.txt, chrome.css: settings, keys and looks.
+    Mods, Scripts, Extensions: what you added to Asha.
+
+    Two things macOS keeps in its own places: passwords are in the keychain (Settings › Passwords in Asha), and sites' cookies are in WebKit's storage, so they don't end up in a folder that is easy to copy by accident.
+    """: """
+    Всё, что хранит Asha, лежит в этой папке.
+
+    Memory.md: что голубь знает о тебе. Можно править и удалить.
+    Notes, Documents, Downloads, Lyrics: твоё.
+    Chat: разговоры с голубем.
+    history.json, bookmarks.json: история и закладки.
+    settings.json, shortcuts.txt, chrome.css: настройки, клавиши и внешний вид.
+    Mods, Scripts, Extensions: то, что ты добавил в Asha.
+
+    Две вещи macOS держит у себя: пароли лежат в связке ключей (в Asha это Настройки › Пароли), а cookie сайтов в хранилище WebKit, чтобы они не уехали вместе с папкой, если её случайно скопировать.
+    """,
+    "Hide Lyrics": "Скрыть текст песни",
+    "Chat in the Player": "Чат в плеере",
+    "Move Chat to the Sidebar": "Вернуть чат в боковую панель",
+    "Move Chat to Player or Sidebar": "Чат в плеер или в боковую панель",
     "Show or Hide Lyrics": "Показать или скрыть текст песни",
     "Play a song and its words show up here.": "Включи песню, и её текст появится здесь.",
     "Looking for the words…": "Ищу текст…",
@@ -395,7 +479,7 @@ private let russianStrings: [String: String] = [
     "Page Opacity": "Непрозрачность страниц",
     "Chat": "Чат",
     "Pigeon AI": "Голубь AI",
-    "Ask the pigeon about this page": "Спроси голубя о странице",
+    "Ask the pigeon…": "Спроси голубя…",
     "Asha is listening.": "Аша слушает.",
     "State your business. The case closes on Monday. Or Tuesday.": "Излагай. Дело закрою в понедельник. Или во вторник.",
     "Answers are free. Bread is welcome.": "Ответы бесплатно. Хлеб приветствуется.",
@@ -464,7 +548,7 @@ private let russianStrings: [String: String] = [
     "As Seen with Deuteranopia (Green-Blind)": "Как видят при дейтеранопии (не различают зелёный)",
     "As Seen with Tritanopia (Blue-Blind)": "Как видят при тританопии (не различают синий)",
     "engine": "движок",
-    "WebKit is made for the Mac and uses the least memory. Blink is Chromium, like Google Chrome, for sites that work only there. Switching carries your cookies across, so sites stay signed in; open tabs reload in the new engine. Private windows always use WebKit.": "WebKit сделан для Mac и тратит меньше всего памяти. Blink — это Chromium, как в Google Chrome, для сайтов, которые работают только там. При переключении cookie переносятся, поэтому вы остаётесь в аккаунтах; открытые вкладки перезагрузятся в новом движке. Приватные окна всегда используют WebKit.",
+    "WebKit is made for the Mac and uses the least memory. Blink is Chromium, like Google Chrome, for sites that work only there. Switching carries your cookies across, so sites stay signed in; open tabs reload in the new engine. Sites with protected music or video, such as SoundCloud and Netflix, and private windows always use WebKit.": "WebKit сделан для Mac и тратит меньше всего памяти. Blink — это Chromium, как в Google Chrome, для сайтов, которые работают только там. При переключении cookie переносятся, поэтому вы остаётесь в аккаунтах; открытые вкладки перезагрузятся в новом движке. Сайты с защищённой музыкой и видео, например SoundCloud и Netflix, и приватные окна всегда используют WebKit.",
     "Made for the Mac: the least memory and battery, and it updates with macOS.": "Сделан для Mac: меньше всего памяти и батареи, обновляется вместе с macOS.",
     "Chromium, like Google Chrome: for sites that work only in Chrome. Uses more memory.": "Chromium, как в Google Chrome: для сайтов, которые работают только в Chrome. Тратит больше памяти.",
     "You can switch at any time in Settings › General, and you stay signed in to your sites.": "Переключить можно когда угодно в Настройках › Основные, и вы останетесь в своих аккаунтах.",
@@ -532,6 +616,20 @@ private let russianStrings: [String: String] = [
     "Space Name": "Название пространства",
     "Main": "Главное",
     "Icon": "Значок",
+    "Sleepy Pigeon at Night": "Сонный голубь ночью",
+    "From 11 pm to 6 am the pigeon on the new tab gets sleepy and suggests you go to bed. Typing wakes him.": "С 23:00 до 6:00 голубь на новой вкладке клюёт носом и предлагает лечь спать. Начни печатать, и он проснётся.",
+    "House": "Дом",
+    "Briefcase": "Портфель",
+    "Graduation Cap": "Шапка выпускника",
+    "Game Controller": "Геймпад",
+    "Music Note": "Нота",
+    "Lightning": "Молния",
+    "Moon": "Луна",
+    "Leaf": "Лист",
+    "Heart": "Сердце",
+    "Terminal": "Терминал",
+    "Airplane": "Самолёт",
+    "Flame": "Огонь",
     "Move to Space": "Переместить в пространство",
     "Remove Space, Keep Tabs": "Убрать пространство, вкладки оставить",
     "No bookmarks yet. Press ⌘D or click the star in the address bar.": "Закладок пока нет. Нажми ⌘D или звёздочку в адресной строке.",
@@ -627,6 +725,7 @@ private let russianStrings: [String: String] = [
     "Send Do-Not-Track Signal": "Отправлять запрет на отслеживание",
     "Separate with commas. This keeps you signed in when data is deleted.": "Через запятую. Так можно оставаться в аккаунте при очистке.",
     "Settings": "Настройки",
+    "Make Asha the Default Browser": "Сделать Asha основным браузером",
     "Settings…": "Настройки…",
     "show a saved password": "показать сохранённый пароль",
     "Show All": "Показать все",

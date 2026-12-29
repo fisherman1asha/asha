@@ -18,7 +18,7 @@ enum AshaAPIProvider: String, CaseIterable {
         case .ollama: return "http://localhost:11434"
         }
     }
-    var defaultModel: String { self == .anthropic ? "claude-opus-5-5" : "" }
+    var defaultModel: String { self == .anthropic ? "claude-opus-5-6" : "" }
 
     private func defaultsKey(_ name: String) -> String { "asha-chat-\(rawValue)-\(name)" }
 
@@ -234,6 +234,11 @@ final class AshaChatAPIRun: AshaChatTask {
             url = URL(string: base + "/v1/messages")
             body = ["model": model, "max_tokens": 16_000, "system": ashaChatInstructions(tab: nil),
                     "tools": AshaAPIFormat.anthropicTools(), "messages": AshaChatAttachment.expand(conversation.messages)]
+            if let effort = AshaChatModels.usableEffort(.anthropic) {
+                body["output_config"] = ["effort": effort]
+                // Thinking counts as output, so hard thinking needs room.
+                if ["high", "xhigh", "max"].contains(effort) { body["max_tokens"] = 32_000 }
+            }
             guard let url else { return nil }
             request = URLRequest(url: url)
             request.setValue(provider.key, forHTTPHeaderField: "x-api-key")
@@ -246,12 +251,13 @@ final class AshaChatAPIRun: AshaChatTask {
             url = URL(string: base + (provider == .ollama ? "/v1/chat/completions" : "/chat/completions"))
             body = ["model": model, "tools": AshaAPIFormat.openAITools(),
                     "messages": [["role": "system", "content": ashaChatInstructions(tab: nil)]] + AshaChatAttachment.expand(conversation.messages)]
+            if provider == .openai, let effort = AshaChatModels.usableEffort(.openai) { body["reasoning_effort"] = effort }
             guard let url else { return nil }
             request = URLRequest(url: url)
             if !provider.key.isEmpty { request.setValue("Bearer " + provider.key, forHTTPHeaderField: "Authorization") }
         }
         request.httpMethod = "POST"
-        request.timeoutInterval = 300
+        request.timeoutInterval = 900
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.httpBody = AshaMCP.encode(body)
         return request

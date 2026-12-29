@@ -81,6 +81,23 @@ struct AshaKeychainPasswords: AshaPasswordBackend {
         }
     }
 
+    // When each password was last changed, without reading any.
+    func changes() -> [AshaSavedLogin: Date] {
+        var dates: [AshaSavedLogin: Date] = [:]
+        for login in logins() {
+            for marker in Self.markers {
+                var search = query(login, marker: marker)
+                search[kSecReturnAttributes as String] = true
+                search[kSecMatchLimit as String] = kSecMatchLimitOne
+                var result: CFTypeRef?
+                guard SecItemCopyMatching(search as CFDictionary, &result) == errSecSuccess, let item = result as? [String: Any] else { continue }
+                dates[login] = item[kSecAttrModificationDate as String] as? Date ?? .distantPast
+                break
+            }
+        }
+        return dates
+    }
+
     func password(for login: AshaSavedLogin) -> String? {
         for marker in Self.markers {
             var search = query(login, marker: marker)
