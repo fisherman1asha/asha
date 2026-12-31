@@ -1,0 +1,68 @@
+# Saves Asha's numbers once a day to the `stats` branch:
+#   downloads.csv - download count of every release file
+#   traffic/      - repo views, clones and referrers (GitHub keeps these only 14 days)
+# Traffic needs a token with read access to repo administration, saved as the
+# repository secret STATS_TOKEN. Without it, only downloads are saved.
+name: Daily stats
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the stats branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Switch to stats branch
+        run: |
+          if git ls-remote --exit-code --heads origin stats >/dev/null; then
+            git checkout stats
+          else
+            git checkout --orphan stats
+            git rm -rf --quiet .
+            echo "# Asha stats" > README.md
+            echo "Written once a day by .github/workflows/stats.yml on main." >> README.md
+          fi
+
+      - name: Save download counts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          day=$(date -u +%F)
+          [ -f downloads.csv ] || echo "date,release,file,downloads" > downloads.csv
+          grep -v "^$day," downloads.csv > downloads.tmp || true
+          mv downloads.tmp downloads.csv
+          gh api "repos/${{ github.repository }}/releases?per_page=100" \
+            --jq ".[] | .tag_name as \$t | .assets[] | \"$day,\(\$t),\(.name),\(.download_count)\"" >> downloads.csv
+
+      - name: Save traffic
+        env:
+          GH_TOKEN: ${{ secrets.STATS_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "No STATS_TOKEN secret, skipping traffic."
+            exit 0
+          fi
+          day=$(date -u +%F)
+          mkdir -p traffic
+          for p in views clones popular/referrers popular/paths; do
+            name=$(echo "$p" | tr / -)
+            gh api "repos/${{ github.repository }}/traffic/$p" > "traffic/$day-$name.json"
+          done
+
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "Stats for $(date -u +%F)"
+          git push origin stats
