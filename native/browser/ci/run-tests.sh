@@ -1,0 +1,72 @@
+#!/bin/sh
+# Builds and runs every *Tests.swift in native/browser, the way each file's
+# "// Run:" line says. A file that asks for "every Asha*.swift in build.sh"
+# (or has no Run line) is compiled with all of them except AshaBrowser.swift.
+# Usage: run-tests.sh OUT_DIR [TestName ...]
+# Writes OUT_DIR/<Name>.log for each test and OUT_DIR/tests.md as a summary.
+set -u
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+OUT=$(mkdir -p "$1" && CDPATH= cd -- "$1" && pwd)
+shift
+BIN="$OUT/bin"
+mkdir -p "$BIN"
+cd "$SCRIPT_DIR"
+
+# The app's own files, in build.sh's order, without the one that has @main.
+ALL=$(grep -o '"\$SCRIPT_DIR/Asha[A-Za-z]*\.swift"' build.sh | sed 's/"\$SCRIPT_DIR\///; s/"$//' | grep -v '^AshaBrowser\.swift$' | tr '\n' ' ')
+FRAMEWORKS="-framework AppKit -framework WebKit -framework Security -framework LocalAuthentication -framework CoreML -framework Network -framework SwiftUI -framework NaturalLanguage -framework AVFoundation -framework CoreAudio -framework AudioToolbox -Xlinker -weak_framework -Xlinker Translation"
+
+# Blink's Objective-C++ half, which the Swift files call into (WebKit-only build).
+xcrun clang++ -x objective-c++ -std=c++20 -fobjc-arc -fno-exceptions -fno-rtti -O0 -arch arm64 -mmacosx-version-min=13.0 \
+  -c blink/AshaBlink.mm -o "$BIN/AshaBlink.o" || exit 1
+
+if [ $# -gt 0 ]; then TESTS="$*"; else TESTS=$(ls *Tests.swift | sed 's/\.swift$//'); fi
+
+run_one() {
+  name=$1
+  log="$OUT/$name.log"
+  run=$(grep -m1 '^// Run:' "$name.swift" || true)
+  case "$run" in
+    *"<every"*|"") files="$ALL"; extra="-import-objc-header blink/AshaBlink.h $BIN/AshaBlink.o -lc++ $FRAMEWORKS" ;;
+    *sed*) files="$ALL"; extra="-import-objc-header blink/AshaBlink.h $BIN/AshaBlink.o -lc++ $FRAMEWORKS" ;;
+    *) files=$(printf '%s\n' "$run" | sed 's/.*-parse-as-library//; s/ -o .*//' | tr ' ' '\n' | grep '\.swift$' | grep -v "^$name\.swift$" | tr '\n' ' '); extra="" ;;
+  esac
+  # Arguments some tests take: a folder of their own, never the network.
+  args=""
+  [ "$name" = PictureInPictureTests ] && args="$SCRIPT_DIR/pip-test"
+  start=$(date +%s)
+  # shellcheck disable=SC2086
+  if ! xcrun swiftc -Onone -parse-as-library -target arm64-apple-macos13.0 -module-name "$name" "$name.swift" $files $extra -o "$BIN/$name" >"$log" 2>&1; then
+    echo "$name|build failed|$(( $(date +%s) - start ))" > "$OUT/$name.result"; return
+  fi
+  # A test gets two minutes, and its own empty profile.
+  home="$OUT/home-$name"; mkdir -p "$home"
+  # shellcheck disable=SC2086
+  if ASHA_SUPPORT_DIR="$home" perl -e 'alarm shift; exec @ARGV' 120 "$BIN/$name" $args >>"$log" 2>&1; then
+    echo "$name|ok|$(( $(date +%s) - start ))" > "$OUT/$name.result"
+  else
+    echo "$name|failed ($?)|$(( $(date +%s) - start ))" > "$OUT/$name.result"
+  fi
+}
+
+# Three at a time: the Mac runner has three cores.
+running=0
+for t in $TESTS; do
+  run_one "$t" &
+  running=$((running + 1))
+  if [ $running -ge 3 ]; then wait; running=0; fi
+done
+wait
+
+{
+  echo "| test | result | seconds |"
+  echo "|---|---|---|"
+  for t in $TESTS; do
+    if [ -f "$OUT/$t.result" ]; then awk -F'|' '{ print "| " $1 " | " $2 " | " $3 " |" }' "$OUT/$t.result"; else echo "| $t | did not run | |"; fi
+  done
+} > "$OUT/tests.md"
+cat "$OUT/tests.md"
+failed=$(cat "$OUT"/*.result 2>/dev/null | grep -vc '|ok|' || true)
+echo "$failed test(s) not ok"
+[ "$failed" = 0 ]
