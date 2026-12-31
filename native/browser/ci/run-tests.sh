@@ -67,6 +67,12 @@ wait
   done
 } > "$OUT/tests.md"
 cat "$OUT/tests.md"
+# The end of each failing log, so the reason is in the run's own log.
+for t in $TESTS; do
+  if ! grep -q '|ok|' "$OUT/$t.result" 2>/dev/null; then
+    echo "::group::$t"; grep -m20 'error:' "$OUT/$t.log" || tail -30 "$OUT/$t.log"; echo "::endgroup::"
+  fi
+done
 failed=$(cat "$OUT"/*.result 2>/dev/null | grep -vc '|ok|' || true)
 echo "$failed test(s) not ok"
 [ "$failed" = 0 ]
