@@ -81,6 +81,10 @@ final class AshaVoice: NSObject {
     static func guessLocale(from messages: [String]) -> Locale {
         if let saved = UserDefaults.standard.string(forKey: savedKey) { return Locale(identifier: saved) }
         let recognizer = NLLanguageRecognizer()
+        // Only languages the Mac can recognise speech in: short chat lines can read as a
+        // close neighbour (Russian slang as Bulgarian, say) that has no recogniser.
+        let speech = Set(SFSpeechRecognizer.supportedLocales().compactMap { $0.language.languageCode?.identifier })
+        if !speech.isEmpty { recognizer.languageConstraints = speech.map(NLLanguage.init(rawValue:)) }
         recognizer.processString(messages.suffix(20).joined(separator: "\n"))
         if let code = recognizer.dominantLanguage?.rawValue, !messages.isEmpty, let locale = supported(code) { return locale }
         for code in Locale.preferredLanguages {

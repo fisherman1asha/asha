@@ -1,4 +1,5 @@
 import AppKit
+import CoreML
 import WebKit
 
 // Runs in WebKit and AppKit with no visible window, no Dock icon and no focus.
@@ -90,7 +91,13 @@ import WebKit
         }
         while !gotRows { spin(0.01) }
         let started = Date()
-        guard let rows, let scored = AshaReader.scores(for: rows, modelURL: resources.modelURL), scored.count == rows.count else { fatalError("model must score blocks") }
+        guard let rows else { fatalError("the blocks script returned nothing") }
+        guard let scored = AshaReader.scores(for: rows, modelURL: resources.modelURL), scored.count == rows.count else {
+            let withFeatures = rows.filter { $0["features"] is [String: NSNumber] }.count
+            var loading = "loads"
+            do { _ = try MLModel(contentsOf: resources.modelURL!) } catch { loading = "does not load: \(error)" }
+            fatalError("model must score blocks: \(rows.count) rows, \(withFeatures) with features, the model \(loading)")
+        }
         print(String(format: "model: %d blocks in %.0f ms", rows.count, Date().timeIntervalSince(started) * 1000))
         let footer = rows.firstIndex { ($0["text"] as? String)?.hasPrefix("Подвал") == true }
         let paragraph = rows.firstIndex { ($0["text"] as? String)?.hasPrefix("Это настоящий абзац") == true }

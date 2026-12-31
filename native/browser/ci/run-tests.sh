@@ -63,6 +63,14 @@ run_one() {
   fi
 }
 
+# PrivacyTests opens http://127.0.0.1:8769/page.html?fbclid=abc&id=7 and expects a
+# page there; nothing else serves it.
+PAGES="$OUT/pages"; mkdir -p "$PAGES"
+printf '<!doctype html><title>page</title><body><canvas id=c width=64 height=32></canvas></body>\n' > "$PAGES/page.html"
+( cd "$PAGES" && exec python3 -m http.server 8769 --bind 127.0.0.1 ) > "$OUT/pages.log" 2>&1 &
+PAGES_SERVER=$!
+sleep 1
+
 # Three at a time: the Mac runner has three cores.
 running=0
 for t in $TESTS; do
@@ -71,6 +79,7 @@ for t in $TESTS; do
   if [ $running -ge 3 ]; then wait; running=0; fi
 done
 wait
+kill "$PAGES_SERVER" 2>/dev/null
 
 {
   echo "| test | result | seconds |"
