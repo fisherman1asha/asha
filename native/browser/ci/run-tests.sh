@@ -72,13 +72,15 @@ PAGES_SERVER=$!
 sleep 1
 
 # Three at a time: the Mac runner has three cores.
-running=0
+# Waits name the tests' own processes, not the page server above.
+pids=""
 for t in $TESTS; do
   run_one "$t" &
-  running=$((running + 1))
-  if [ $running -ge 3 ]; then wait; running=0; fi
+  pids="$pids $!"
+  set -- $pids
+  if [ $# -ge 3 ]; then wait $pids; pids=""; fi
 done
-wait
+[ -n "$pids" ] && wait $pids
 kill "$PAGES_SERVER" 2>/dev/null
 
 {
