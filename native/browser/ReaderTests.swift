@@ -92,18 +92,23 @@ import WebKit
         while !gotRows { spin(0.01) }
         let started = Date()
         guard let rows else { fatalError("the blocks script returned nothing") }
-        guard let scored = AshaReader.scores(for: rows, modelURL: resources.modelURL), scored.count == rows.count else {
-            let withFeatures = rows.filter { $0["features"] is [String: NSNumber] }.count
+        // Loose text has no features and no score of its own (see AshaReader.keep), so
+        // scores line up with the rows that have features, not with every row.
+        let featured = rows.indices.filter { rows[$0]["features"] is [String: NSNumber] }
+        guard let scores = AshaReader.scores(for: rows, modelURL: resources.modelURL), scores.count == featured.count else {
+            let withFeatures = featured.count
             var loading = "loads"
             do { _ = try MLModel(contentsOf: resources.modelURL!) } catch { loading = "does not load: \(error)" }
             fatalError("model must score blocks: \(rows.count) rows, \(withFeatures) with features, the model \(loading)")
         }
         print(String(format: "model: %d blocks in %.0f ms", rows.count, Date().timeIntervalSince(started) * 1000))
+        var scored = [Int: Double]()
+        for (place, row) in featured.enumerated() { scored[row] = scores[place] }
         let footer = rows.firstIndex { ($0["text"] as? String)?.hasPrefix("Подвал") == true }
         let paragraph = rows.firstIndex { ($0["text"] as? String)?.hasPrefix("Это настоящий абзац") == true }
-        print("scores: paragraph", paragraph.map { scored[$0] } ?? -1, "footer", footer.map { scored[$0] } ?? -1)
-        precondition(paragraph.map { scored[$0] >= AshaReader.keepScore } == true, "a real paragraph must be kept")
-        precondition(footer.map { scored[$0] < scored[paragraph!] } ?? true, "a footer must score lower")
+        print("scores: paragraph", paragraph.flatMap { scored[$0] } ?? -1, "footer", footer.flatMap { scored[$0] } ?? -1)
+        precondition(paragraph.flatMap { scored[$0] }.map { $0 >= AshaReader.keepScore } == true, "a real paragraph must be kept")
+        precondition(footer.flatMap { scored[$0] }.map { $0 < scored[paragraph!]! } ?? true, "a footer must score lower")
         var built: String?, gotBuilt = false
         probe.callAsyncJavaScript("return JSON.stringify(globalThis.__ashaReaderBuild(indices));", arguments: ["indices": [paragraph!]], in: nil, in: .page) { result in
             if case let .success(value) = result { built = value as? String }
