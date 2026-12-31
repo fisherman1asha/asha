@@ -64,6 +64,7 @@ jobs:
           native/browser/fetch-cef.sh
 
       - name: Build Asha
+        id: build
         run: |
           native/browser/build.sh
           app="Asha Browser.app"
@@ -82,10 +83,13 @@ jobs:
         shell: bash {0}
 
       - name: Start Asha, open a page and a tab
-        if: ${{ !cancelled() && steps.version.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: native/browser/ci/smoke.sh "Asha Browser.app" out/smoke
 
+      # Packed even when a test failed, so packing is checked too; the job
+      # still fails, and a failed job releases nothing.
       - name: Asha.dmg
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           gh release download --repo "${{ github.repository }}" --pattern Asha.dmg --dir previous || true
           native/browser/ci/make-dmg.sh "Asha Browser.app" Asha.dmg previous/Asha.dmg
@@ -94,6 +98,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
       - name: Check Asha.dmg
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           mkdir -p mnt
           hdiutil attach -nobrowse -readonly -noautoopen -mountpoint mnt Asha.dmg >/dev/null
@@ -114,6 +119,7 @@ jobs:
             out/tests/tests.md
 
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         with:
           name: Asha.dmg
           path: Asha.dmg
