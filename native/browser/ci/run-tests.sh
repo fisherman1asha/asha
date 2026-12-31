@@ -43,11 +43,13 @@ run_one() {
     *) args="" ;;
   esac
   start=$(date +%s)
-  # Optimized like the app itself: some tests measure speed.
+  # Unoptimized, so a failed precondition prints its message and the build is
+  # quicker; optimized only where the test measures speed.
+  opt=-Onone; [ "$name" = SoundProcessorTests ] && opt=-O
   # shellcheck disable=SC2086
-  if ! xcrun swiftc -O -parse-as-library -target arm64-apple-macos13.0 -module-name "$name" "$name.swift" $files $extra -o "$BIN/$name" >"$log" 2>&1; then
+  if ! xcrun swiftc $opt -parse-as-library -target arm64-apple-macos13.0 -module-name "$name" "$name.swift" $files $extra -o "$BIN/$name" >"$log" 2>&1; then
     # A Run line can fall behind the code; then the test gets every Asha file.
-    if [ "$files" = "$ALL" ] || ! xcrun swiftc -O -parse-as-library -target arm64-apple-macos13.0 -module-name "$name" "$name.swift" $ALL $UNIVERSAL -o "$BIN/$name" >>"$log" 2>&1; then
+    if [ "$files" = "$ALL" ] || ! xcrun swiftc $opt -parse-as-library -target arm64-apple-macos13.0 -module-name "$name" "$name.swift" $ALL $UNIVERSAL -o "$BIN/$name" >>"$log" 2>&1; then
       echo "$name|build failed|$(( $(date +%s) - start ))" > "$OUT/$name.result"; return
     fi
   fi
@@ -81,7 +83,7 @@ cat "$OUT/tests.md"
 # The end of each failing log, so the reason is in the run's own log.
 for t in $TESTS; do
   if ! grep -q '|ok|' "$OUT/$t.result" 2>/dev/null; then
-    echo "::group::$t"; grep -m20 'error:' "$OUT/$t.log" || tail -30 "$OUT/$t.log"; echo "::endgroup::"
+    echo "::group::$t"; grep -m20 -E 'error:|Fatal error|Precondition failed|Assertion failed' "$OUT/$t.log" || tail -30 "$OUT/$t.log"; echo "::endgroup::"
   fi
 done
 failed=$(cat "$OUT"/*.result 2>/dev/null | grep -vc '|ok|' || true)
