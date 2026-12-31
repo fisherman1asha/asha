@@ -14,7 +14,7 @@ mkdir -p "$BIN"
 cd "$SCRIPT_DIR"
 
 # The app's own files, in build.sh's order, without the one that has @main.
-ALL=$(grep -o '"\$SCRIPT_DIR/Asha[A-Za-z]*\.swift"' build.sh | sed 's/"\$SCRIPT_DIR\///; s/"$//' | grep -v '^AshaBrowser\.swift$' | tr '\n' ' ')
+ALL=$(grep -o '"\$SCRIPT_DIR/Asha[A-Za-z]*\.swift"' build.sh | sed 's/"\$SCRIPT_DIR\///; s/"$//' | grep -v '^AshaBrowser\.swift$' | awk '!seen[$0]++' | tr '\n' ' ')
 FRAMEWORKS="-framework AppKit -framework WebKit -framework Security -framework LocalAuthentication -framework CoreML -framework Network -framework SwiftUI -framework NaturalLanguage -framework AVFoundation -framework CoreAudio -framework AudioToolbox -Xlinker -weak_framework -Xlinker Translation"
 
 # Blink's Objective-C++ half, which the Swift files call into (WebKit-only build).
