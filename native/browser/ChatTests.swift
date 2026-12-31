@@ -123,10 +123,15 @@ import AppKit
         precondition(AshaVoice.pause(after: "Открой ютуб.") < AshaVoice.pause(after: "открой ютуб") && AshaVoice.pause(after: "открой ютуб") < AshaVoice.pause(after: "открой ютуб и"))
         precondition(AshaVoice.pause(after: "найди мне что-то, ") == AshaVoice.pause(after: "find something that"))
         UserDefaults.standard.removeObject(forKey: AshaVoice.savedKey)
-        let russian = AshaVoice.guessLocale(from: ["открой ютубчик асмр", "это правда круто братан"])
-        precondition(russian.language.languageCode?.identifier == "ru", russian.identifier)
+        // Only a Mac that can recognise Russian speech picks Russian; GitHub's Mac can't.
+        if AshaVoice.supported("ru") != nil {
+            let russian = AshaVoice.guessLocale(from: ["открой ютубчик асмр", "это правда круто братан"])
+            precondition(russian.language.languageCode?.identifier == "ru", russian.identifier)
+            precondition(AshaVoice.choices(around: russian).first?.language.languageCode?.identifier == "ru" && AshaVoice.choices(around: russian).count >= 2)
+        } else {
+            print("ChatTests: no Russian speech recognition on this Mac, Russian voice choice not checked")
+        }
         precondition(AshaVoice.guessLocale(from: ["open youtube and find something calm to listen to"]).language.languageCode?.identifier == "en")
-        precondition(AshaVoice.choices(around: russian).first?.language.languageCode?.identifier == "ru" && AshaVoice.choices(around: russian).count >= 2)
         var turn = AshaChatTurn(kind: .user, text: "a")
         turn.mark = 4
         let decoded = try! JSONDecoder().decode(AshaChatTurn.self, from: JSONEncoder().encode(turn))

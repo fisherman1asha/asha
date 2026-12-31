@@ -110,8 +110,14 @@ import WebKit
         let plain = view(nothing, seed: 1)
         load(plain, base: "https://example.org/")
         precondition(run(plain, "return typeof RTCPeerConnection") as? String == "function")
-        let gpc = run(plain, "return navigator.globalPrivacyControl")
-        precondition(gpc as? Bool == false, "navigator.globalPrivacyControl is \(String(describing: gpc))")
+        // Untouched means WebKit's own value: false where WebKit has the property. Some
+        // WebKit builds (GitHub's Mac, for one) don't have it at all, and Asha adds nothing.
+        if run(plain, "return 'globalPrivacyControl' in navigator") as? Bool == true {
+            let gpc = run(plain, "return navigator.globalPrivacyControl")
+            precondition(gpc as? Bool == false, "navigator.globalPrivacyControl is \(String(describing: gpc))")
+        } else {
+            print("PrivacyTests: this WebKit has no navigator.globalPrivacyControl; checked that Asha didn't add one")
+        }
         let drawing = "const c = document.getElementById('c'); const x = c.getContext('2d'); x.fillStyle = '#123456'; x.fillRect(0, 0, 64, 32); x.fillStyle = '#abcdef'; x.fillText('asha', 2, 12); return c.toDataURL();"
         let plainHash = run(plain, drawing) as? String
 

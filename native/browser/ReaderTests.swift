@@ -4,6 +4,12 @@ import WebKit
 // Runs in WebKit and AppKit with no visible window, no Dock icon and no focus.
 @main struct ReaderTests {
     static func spin(_ seconds: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+    // A slower Mac (GitHub's, for one) can still be loading after 0.8 s.
+    static func settle(_ view: WKWebView) {
+        spin(0.8)
+        let limit = Date().addingTimeInterval(10)
+        while view.isLoading, Date() < limit { spin(0.05) }
+    }
 
     static func main() {
         NSApplication.shared.setActivationPolicy(.prohibited)
@@ -22,7 +28,7 @@ import WebKit
         let view = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 900), configuration: configuration)
         func read(_ html: String, base: String = "https://example.org/a/b") -> AshaReaderDocument? {
             view.loadHTMLString(html, baseURL: URL(string: base))
-            spin(0.8)
+            settle(view)
             var result: AshaReaderDocument?, done = false
             AshaReader.extract(from: view, resources: resources) { result = $0; done = true }
             while !done { spin(0.01) }
@@ -76,7 +82,7 @@ import WebKit
         // The shipped model runs, quickly enough to use on a real page.
         let probe = view
         probe.loadHTMLString(page, baseURL: URL(string: "https://example.org/a/b"))
-        spin(0.8)
+        settle(probe)
         var rows: [[String: Any]]?, gotRows = false
         probe.callAsyncJavaScript(resources.blocks, arguments: [:], in: nil, in: .page) { result in
             if case let .success(value) = result { rows = value as? [[String: Any]] }
@@ -106,7 +112,7 @@ import WebKit
 
         // Text that stands beside blocks, with no element of its own, is not lost.
         probe.loadHTMLString("<!doctype html><title>x</title><ul><li>Пункт со вложенным<ul><li>Внутри</li></ul></li></ul><div>Голый <b>текст</b><p>Абзац</p></div>", baseURL: URL(string: "https://example.org/"))
-        spin(0.8)
+        settle(probe)
         var loose: [AshaReaderPiece]?
         probe.callAsyncJavaScript(resources.blocks, arguments: [:], in: nil, in: .page) { result in
             if case let .success(value) = result { loose = (value as? [[String: Any]])?.compactMap(AshaReaderPiece.init) } else { loose = [] }
