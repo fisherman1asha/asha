@@ -110,7 +110,8 @@ import WebKit
         let plain = view(nothing, seed: 1)
         load(plain, base: "https://example.org/")
         precondition(run(plain, "return typeof RTCPeerConnection") as? String == "function")
-        precondition(run(plain, "return navigator.globalPrivacyControl") as? Bool == false)
+        let gpc = run(plain, "return navigator.globalPrivacyControl")
+        precondition(gpc as? Bool == false, "navigator.globalPrivacyControl is \(String(describing: gpc))")
         let drawing = "const c = document.getElementById('c'); const x = c.getContext('2d'); x.fillStyle = '#123456'; x.fillRect(0, 0, 64, 32); x.fillStyle = '#abcdef'; x.fillText('asha', 2, 12); return c.toDataURL();"
         let plainHash = run(plain, drawing) as? String
 

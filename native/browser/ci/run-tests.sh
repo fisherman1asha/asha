@@ -21,6 +21,8 @@ FRAMEWORKS="-framework AppKit -framework WebKit -framework Security -framework L
 xcrun clang++ -x objective-c++ -std=c++20 -fobjc-arc -fno-exceptions -fno-rtti -O0 -arch arm64 -mmacosx-version-min=13.0 \
   -c blink/AshaBlink.mm -o "$BIN/AshaBlink.o" || exit 1
 
+UNIVERSAL="-import-objc-header blink/AshaBlink.h $BIN/AshaBlink.o -lc++ $FRAMEWORKS"
+
 if [ $# -gt 0 ]; then TESTS="$*"; else TESTS=$(ls *Tests.swift | sed 's/\.swift$//'); fi
 
 run_one() {
@@ -28,17 +30,26 @@ run_one() {
   log="$OUT/$name.log"
   run=$(grep -m1 '^// Run:' "$name.swift" || true)
   case "$run" in
-    *"<every"*|"") files="$ALL"; extra="-import-objc-header blink/AshaBlink.h $BIN/AshaBlink.o -lc++ $FRAMEWORKS" ;;
-    *sed*) files="$ALL"; extra="-import-objc-header blink/AshaBlink.h $BIN/AshaBlink.o -lc++ $FRAMEWORKS" ;;
+    *"<every"*|""|*sed*) files="$ALL"; extra="$UNIVERSAL" ;;
     *) files=$(printf '%s\n' "$run" | sed 's/.*-parse-as-library//; s/ -o .*//' | tr ' ' '\n' | grep '\.swift$' | grep -v "^$name\.swift$" | tr '\n' ' '); extra="" ;;
   esac
-  # Arguments some tests take: a folder of their own, never the network.
-  args=""
-  [ "$name" = PictureInPictureTests ] && args="$SCRIPT_DIR/pip-test"
+  # Arguments some tests take (files of their own, as in their Run lines); never the network.
+  case "$name" in
+    PictureInPictureTests) args="$SCRIPT_DIR/pip-test" ;;
+    AdblockTests) args="$SCRIPT_DIR/adblock/rules.json.deflate" ;;
+    LocalizationTests) args="$SCRIPT_DIR/chrome" ;;
+    ReaderTests) args="$SCRIPT_DIR/reader" ;;
+    TranslationTests) args="$SCRIPT_DIR/translate/translate.js" ;;
+    *) args="" ;;
+  esac
   start=$(date +%s)
+  # Optimized like the app itself: some tests measure speed.
   # shellcheck disable=SC2086
-  if ! xcrun swiftc -Onone -parse-as-library -target arm64-apple-macos13.0 -module-name "$name" "$name.swift" $files $extra -o "$BIN/$name" >"$log" 2>&1; then
-    echo "$name|build failed|$(( $(date +%s) - start ))" > "$OUT/$name.result"; return
+  if ! xcrun swiftc -O -parse-as-library -target arm64-apple-macos13.0 -module-name "$name" "$name.swift" $files $extra -o "$BIN/$name" >"$log" 2>&1; then
+    # A Run line can fall behind the code; then the test gets every Asha file.
+    if [ "$files" = "$ALL" ] || ! xcrun swiftc -O -parse-as-library -target arm64-apple-macos13.0 -module-name "$name" "$name.swift" $ALL $UNIVERSAL -o "$BIN/$name" >>"$log" 2>&1; then
+      echo "$name|build failed|$(( $(date +%s) - start ))" > "$OUT/$name.result"; return
+    fi
   fi
   # A test gets two minutes, and its own empty profile.
   home="$OUT/home-$name"; mkdir -p "$home"
