@@ -49,7 +49,7 @@ run_one() {
   # shellcheck disable=SC2086
   if ! xcrun swiftc $opt -parse-as-library -target arm64-apple-macos13.0 -module-name "$name" "$name.swift" $files $extra -o "$BIN/$name" >"$log" 2>&1; then
     # A Run line can fall behind the code; then the test gets every Asha file.
-    if [ "$files" = "$ALL" ] || ! xcrun swiftc $opt -parse-as-library -target arm64-apple-macos13.0 -module-name "$name" "$name.swift" $ALL $UNIVERSAL -o "$BIN/$name" >>"$log" 2>&1; then
+    if [ "$files" = "$ALL" ] || ! xcrun swiftc $opt -parse-as-library -target arm64-apple-macos13.0 -module-name "$name" "$name.swift" $ALL $UNIVERSAL -o "$BIN/$name" >"$log" 2>&1; then
       echo "$name|build failed|$(( $(date +%s) - start ))" > "$OUT/$name.result"; return
     fi
   fi
