@@ -8,6 +8,14 @@
 
 **[Скачать Asha.dmg](https://github.com/fisherman1asha/asha/releases/latest/download/Asha.dmg)** · [сайт](https://fisherman1asha.github.io/asha/)
 
+![Стартовая страница Asha: голубь из слов «hello world»](shots/pigeon.webp)
+
+| ![Слова идут за песней, даже за замедленной](shots/lyrics.webp) | ![F даёт каждой ссылке свою клавишу](shots/keys.webp) |
+|---|---|
+| Слова идут за песней, даже за замедленной | `F` даёт каждой ссылке свою клавишу |
+| ![⌘K показывает всё, что умеет Asha](shots/commands.webp) | ![Одиннадцать тем, эта называется Fisherman](shots/themes.webp) |
+| `⌘K` показывает всё, что умеет Asha | Одиннадцать тем, эта называется Fisherman |
+
 ## Что умеет
 
 - **Голубь.** В Asha живёт механический голубь в костюме, собранный из букв. Он встречает

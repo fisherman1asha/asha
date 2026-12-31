@@ -8,6 +8,14 @@
 
 **[Завантажити Asha.dmg](https://github.com/fisherman1asha/asha/releases/latest/download/Asha.dmg)** · [сайт](https://fisherman1asha.github.io/asha/)
 
+![Стартова сторінка Asha: голуб зі слів «hello world»](shots/pigeon.webp)
+
+| ![Слова йдуть за піснею, навіть за сповільненою](shots/lyrics.webp) | ![F дає кожному посиланню свою клавішу](shots/keys.webp) |
+|---|---|
+| Слова йдуть за піснею, навіть за сповільненою | `F` дає кожному посиланню свою клавішу |
+| ![⌘K показує все, що вміє Asha](shots/commands.webp) | ![Одинадцять тем, ця зветься Fisherman](shots/themes.webp) |
+| `⌘K` показує все, що вміє Asha | Одинадцять тем, ця зветься Fisherman |
+
 ## Що вміє
 
 - **Голуб.** Механічний голуб у костюмі, зібраний з літер. Він зустрічає під час першого

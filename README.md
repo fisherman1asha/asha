@@ -8,6 +8,14 @@ the keyboard. Free, with no accounts or subscriptions.
 
 **[Download Asha.dmg](https://github.com/fisherman1asha/asha/releases/latest/download/Asha.dmg)** · [website](https://fisherman1asha.github.io/asha/)
 
+![Asha's start page: a pigeon made of the words “hello world”](shots/pigeon.webp)
+
+| ![The words follow the song, even a slowed one](shots/lyrics.webp) | ![F gives every link a key](shots/keys.webp) |
+|---|---|
+| The words follow the song, even a slowed one | `F` gives every link a key |
+| ![⌘K lists everything Asha can do](shots/commands.webp) | ![Eleven themes, this one is Fisherman](shots/themes.webp) |
+| `⌘K` lists everything Asha can do | Eleven themes, this one is Fisherman |
+
 ## What it does
 
 - **The pigeon.** A mechanical pigeon in a suit, made of letters. He meets you on the first
