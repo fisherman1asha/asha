@@ -1,0 +1,11 @@
+{
+ "tag_name": "v0.2",
+ "assets": [
+  {
+   "name": "Asha.dmg",
+   "size": 150901326,
+   "digest": "sha256:be221012609b651fdaba792b95ad22abe187820e6123484f5ea0901ddf3a2a23",
+   "browser_download_url": "https://github.com/fisherman1asha/asha/releases/download/v0.2/Asha.dmg"
+  }
+ ]
+}
