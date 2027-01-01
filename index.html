@@ -301,7 +301,7 @@ function hash(i){const x=Math.sin(i*127.1+311.7)*43758.5453;return x-Math.floor(
 function sprite(col){const c=document.createElement('canvas');c.width=c.height=32;const x=c.getContext('2d'),gr=x.createRadialGradient(16,16,0,16,16,16);gr.addColorStop(0,col+'1)');gr.addColorStop(.25,col+'.35)');gr.addColorStop(1,col+'0)');x.fillStyle=gr;x.fillRect(0,0,32,32);return c}
 const GLOW={w:sprite('rgba(246,246,244,'),i:sprite('rgba(170,225,255,'),r:sprite('rgba(255,80,60,'),y:sprite('rgba(255,196,92,')};
 const COL={w:'#f6f6f4',i:'#b4e6ff',r:'#ff5a46',y:'#ffc45c'};
-const WORDS={asha:['asha',600,220,150,1.25],slogan:['magic & style',1000,200,120,1.7]};
+const WORDS={asha:['asha',600,220,150,1.7],slogan:['magic & style',1000,200,120,2.1]};
 let W,H,R,U,cx,cy,S,mob,bg=[],P=[],shapes={},img,ready=false,open=false,t0=0,raf=0,skipped=0;
 
 /* ---------- drawing helpers: thin lines and points of light ---------- */
@@ -412,7 +412,7 @@ function frame(now){
  const rot=quiet?0:all*.09,tilt=.42,blast=m==='burst';
  for(const p of P){
   const ang=p.a+rot*(1.6-p.r),rr=p.r*S*.62+p.off*S,gx=cx+Math.cos(ang)*rr,gy=cy+Math.sin(ang)*rr*tilt;
-  let fx,fy;if(target==='pigeon'){const q=shapes.pigeon[p.i];fx=cx+q[0]*S*.98;fy=cy+q[1]*S}else{const q=shapes[target][p.i],[,ww,hh,,k]=WORDS[target],sw=Math.min(S*k,W*(mob?.92:.7));fx=cx+q[0]*sw;fy=cy+q[1]*sw*hh/ww}
+  let fx,fy;if(target==='pigeon'){const q=shapes.pigeon[p.i];fx=cx+q[0]*S*.98;fy=cy+q[1]*S}else{const q=shapes[target][p.i],[,ww,hh,,k]=WORDS[target],sw=Math.min(S*k,W*(mob?.94:.82));fx=cx+q[0]*sw;fy=cy+q[1]*sw*hh/ww}
   fx+=Math.sin(all*1.3+p.tw)*1.1*R;fy+=Math.cos(all*1.1+p.tw)*1.1*R;
   const kk=quiet?1:ease(clamp((ramp-p.d)/(1-p.d+1e-4)));
   const tx=gx+(fx-gx)*kk,ty=gy+(fy-gy)*kk;
@@ -421,8 +421,9 @@ function frame(now){
   p.x+=p.vx;p.y+=p.vy;
   const pb=target==='pigeon'?shapes.pigeon[p.i][2]:.45;
   g.globalAlpha=Math.min(1,(kk>.5?.35+pb:.35+(1-p.r)*.5)*(.75+.25*Math.sin(all*2+p.tw)))*fade;
-  if(p.glow)g.drawImage(GLOW[p.c],p.x-8*R,p.y-8*R,16*R,16*R);
-  g.fillStyle=COL[p.c];const s=p.sz*R;g.fillRect(p.x,p.y,s,s);
+  const word=kk>.5&&target!=='pigeon';
+  if(p.glow&&!word)g.drawImage(GLOW[p.c],p.x-8*R,p.y-8*R,16*R,16*R);
+  g.fillStyle=COL[p.c];const s=p.sz*R*(word?1.25:1);g.fillRect(p.x,p.y,s,s);
  }
  g.globalAlpha=.18*(1-ramp)*fade;g.drawImage(GLOW.i,cx-S*.35,cy-S*.35*tilt*1.6,S*.7,S*.7*tilt*1.6);g.globalAlpha=1;
  if(open&&!quiet)raf=requestAnimationFrame(frame);
