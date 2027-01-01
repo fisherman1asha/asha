@@ -352,7 +352,7 @@ const SCENES=[
   if(pull>0)for(let i=0;i<5;i++){const q=path(t),o=(i-2)*U*.01;line(gates[paid][0]-gr,gates[paid][1]+o,q[0],q[1],'y',a*pull*.18,1)}
   trail(path,t,'w',a);ship(...path(t),heading(path,t),a*clamp(1-(t-6.3)/.6))}},
  {d:7.5,k:'The Dark Age of the Web',say:'Then Chrome switched off the ad shield.',src:'Chrome began disabling the uBlock Origin ad blocker in 2024 · 9to5Google',draw(t,a){
-  const sx=W*.42,sy=cy+U*.02,sr=U*.075,off=3.6,flick=t>off-.9&&t<off?(Math.sin(t*60)>0?1:.15):t<off?1:0;
+  const sx=W*.36,sy=cy+U*.02,sr=U*.075,off=3.6,flick=t>off-.9&&t<off?(Math.sin(t*60)>0?1:.15):t<off?1:0;
   ship(sx+Math.sin(t)*U*.01,sy,0,a);
   for(let i=0;i<40;i++){const an=i/40*TAU;dot(sx+Math.cos(an)*sr,sy+Math.sin(an)*sr,'i',a*flick*(.6+.4*Math.sin(t*3+i)),1.5)}
   // the switch: a thin line from outside the screen, down to the shield
