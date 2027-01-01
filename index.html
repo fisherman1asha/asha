@@ -267,10 +267,11 @@ fit(); flock.forEach(d => { d.x = box.x + box.s * .5; d.y = box.y + box.s * .4; 
 #cosmos .cap p{margin:0;font-size:clamp(15px,1.6vw,18px);color:#a2a2a8;opacity:0;transition:opacity 1.2s 1.5s}
 #cosmos.on .cap p{opacity:1}
 #cosmos .story{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(760px,88vw);text-align:center;pointer-events:none}
-#cosmos .story p{margin:0;font-size:clamp(20px,3vw,34px);line-height:1.3;letter-spacing:-.03em;font-weight:700;text-wrap:balance;opacity:0;filter:blur(10px);transform:scale(.96);transition:opacity .6s,filter .6s,transform 2.6s ease-out}
+#cosmos .story p{margin:0;font-size:clamp(19px,2.6vw,30px);line-height:1.3;letter-spacing:-.03em;font-weight:700;text-wrap:balance;opacity:0;filter:blur(10px);transform:scale(.96);transition:opacity .6s,filter .6s,transform 2.6s ease-out}
 #cosmos .story p.in{opacity:1;filter:none;transform:scale(1.02)}
 #cosmos .story small{display:block;margin-top:14px;font-size:13px;font-weight:400;letter-spacing:0;color:#8d8d95}
 #cosmos .story b{color:#ff6b4a}
+#cosmos .story .means{display:block;margin-top:18px;font-size:.72em;font-weight:400;letter-spacing:-.01em;color:#b4e6ff}
 #cosmos .skip{position:absolute;right:clamp(18px,6vw,96px);top:8px;font:inherit;font-size:15px;color:#a2a2a8;background:none;border:0;min-height:44px;cursor:pointer}
 #cosmos .skip[hidden]{display:none}
 @media(prefers-reduced-motion:reduce){#cosmos,#cosmos .story p,#cosmos .cap p{transition:none}}
@@ -308,26 +309,31 @@ function swarm(){const n=mob?2400:4600;P=Array.from({length:n},(_,i)=>{const r=M
  for(const [k,[txt,w,h,fs]] of Object.entries(WORDS))shapes[k]=sample(x=>{x.fillStyle='#fff';x.font=`700 ${fs}px ui-monospace,"SF Mono",Menlo,Consolas,monospace`;x.textAlign='center';x.textBaseline='middle';x.fillText(txt,w/2,h/2)},w,h,n,()=>.5)}
 
 // galaxy, then the pigeon, the name and the slogan, then the stars burst and it starts again
-// the story, shown before the stars take shape; every line has a checked source
+// the story, shown before the stars take shape: what happened, what it means for you, what Asha does
+// each line: [what happened, what it means for you, source, seconds]
 const STORY=[
- ['The Dark Age of the <b>Web</b>.',''],
- ['2020. Google promised to kill the cookies that follow you from site to site.','Google, Privacy Sandbox'],
- ['2022. Google paid Apple an estimated <b>$20 billion</b> to stay the default search in Safari.','NPR, from the US antitrust trial'],
- ['2024. Sued for tracking people in Incognito, Google agreed to delete <b>billions</b> of records.','NPR, April 2024'],
- ['2024. A US judge ruled: <b>“Google is a monopolist.”</b>','Judge Amit Mehta, August 2024'],
- ['2024. Chrome started switching off <b>uBlock Origin</b>, one of the best ad blockers.','9to5Google, October 2024'],
- ['2025. The cookies stayed. The promise didn’t.','Google, April 2025'],
- ['One small ship said <b>no</b>.','']
-],LINE=3.2,TEXT=STORY.length*LINE;
+ ['The Dark Age of the <b>Web</b>.','Four things Google did, and what they mean for you.','',5],
+ ['In 2020 Google promised Chrome would stop the cookies that follow you from site to site. In 2025 it dropped the plan.','For you: ad companies can still follow you from one site to the next.','Google, April 2025, via TechSpot',8],
+ ['Google was sued for collecting data in Chrome’s Incognito mode. In 2024 it agreed to delete <b>billions</b> of records.','For you: “private” did not mean private from Google.','NPR, April 2024',8],
+ ['In 2024 a US judge ruled: <b>“Google is a monopolist.”</b> In 2022 it paid Apple an estimated <b>$20 billion</b> to be the default search.','For you: the search box in your browser was paid for, not picked by you.','NPR, August 2024',8],
+ ['In 2024 Chrome started switching off <b>uBlock Origin</b>, after Google changed the rules for extensions.','For you: Google decides how well you can block ads in its browser.','9to5Google, October 2024',8],
+ ['Asha does it differently.','','',3.5],
+ ['Cookies that follow you: <b>blocked</b> from the first launch.','Tracking tags in links: cleaned off.','',5],
+ ['Ads and trackers: blocked inside the browser itself.','Not an extension that someone else can switch off.','',5],
+ ['Search: <b>DuckDuckGo</b> by default, not Google.','No account. No server. No sign-up. Free.','',5],
+ ['One small ship said <b>no</b>.','','',3.5]
+],TEXT=STORY.reduce((a,l)=>a+l[3],0);
 const storyEl=box.querySelector('.story p'),skip=box.querySelector('.skip');let shown=-1,skipped=0;
-function tell(i){if(i===shown)return;shown=i;storyEl.classList.remove('in');setTimeout(()=>{if(i<0||i>=STORY.length){storyEl.innerHTML='';skip.hidden=true;return}const [l,s]=STORY[i];storyEl.innerHTML=l+(s?'<small>'+s+'</small>':'');void storyEl.offsetWidth;storyEl.classList.add('in')},shown===0?0:450)}
+function lineAt(a){for(let i=0,s=0;i<STORY.length;i++){s+=STORY[i][3];if(a<s)return[i,s]}return[-1,TEXT]}
+function tell(i){if(i===shown)return;shown=i;storyEl.classList.remove('in');setTimeout(()=>{if(i<0||i>=STORY.length){storyEl.innerHTML='';skip.hidden=true;return}const [l,m,s]=STORY[i];storyEl.innerHTML=l+(m?'<span class="means">'+m+'</span>':'')+(s?'<small>'+s+'</small>':'');void storyEl.offsetWidth;storyEl.classList.add('in')},shown===0?0:450)}
+function next(){const a=(performance.now()-t0)/1000+skipped;if(a>=TEXT)return false;const [,end]=lineAt(a);skipped+=end-a;return true}
 const SEQ=[['g',2.6],['pigeon',6.5],['g',1.8],['asha',4.2],['g',1.8],['slogan',5.2],['burst',2.4]],LOOP=SEQ.reduce((s,a)=>s+a[1],0);
 function phase(t){t%=LOOP;for(const [m,d] of SEQ){if(t<d)return[m,t/d,d];t-=d}return['g',0,1]}
 let target='pigeon',lastBurst=-1,shoot=null,nextShoot=3;
 function blow(bx,by,f){for(const p of P){const dx=p.x-bx,dy=p.y-by,d=Math.hypot(dx,dy)||1,k=Math.max(.15,1-d/(S*1.2))*f*R;p.vx+=dx/d*k+rnd(-3,3)*R;p.vy+=dy/d*k+rnd(-3,3)*R}}
 function frame(now){
  const all=(now-t0)/1000+skipped,inStory=!quiet&&all<TEXT;
- if(!quiet)tell(inStory?Math.floor(all/LINE):-1);
+ if(!quiet)tell(inStory?lineAt(all)[0]:-1);
  const t=inStory?0:Math.max(0,all-TEXT),[m,prog,dur]=quiet?['pigeon',1,1]:inStory?['g',0,1]:phase(t),cycle=Math.floor(t/LOOP),dimStory=inStory?.45:1;
  if(m!=='g'&&m!=='burst')target=m;
  if(m==='burst'&&lastBurst!==cycle){lastBurst=cycle;blow(cx,cy,46)}
@@ -354,14 +360,14 @@ function frame(now){
  g.globalAlpha=.18*(1-ramp)*fade;g.drawImage(GLOW.i,cx-S*.35,cy-S*.35*tilt*1.6,S*.7,S*.7*tilt*1.6);g.globalAlpha=1;
  if(open&&!quiet)raf=requestAnimationFrame(frame);
 }
-function go(){open=true;layout();swarm();box.hidden=false;document.documentElement.style.overflow='hidden';requestAnimationFrame(()=>box.classList.add('on'));t0=performance.now();lastBurst=-1;skipped=0;shown=-1;nextShoot=3;skip.hidden=quiet;storyEl.innerHTML='';if(quiet){let i=0;tell(0);const iv=setInterval(()=>{if(!open||++i>STORY.length){clearInterval(iv);tell(-1);return}tell(i)},LINE*1000)}frame(t0);box.querySelector('.home').focus()}
+function go(){open=true;layout();swarm();box.hidden=false;document.documentElement.style.overflow='hidden';requestAnimationFrame(()=>box.classList.add('on'));t0=performance.now();lastBurst=-1;skipped=0;shown=-1;nextShoot=3;skip.hidden=quiet;storyEl.innerHTML='';if(quiet){let i=0;tell(0);const iv=setInterval(()=>{if(!open||++i>STORY.length){clearInterval(iv);tell(-1);return}tell(i)},7000)}frame(t0);box.querySelector('.home').focus()}
 function start(){if(open)return;if(ready)go();else{img=new Image();img.onload=()=>{ready=true;go()};img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(PIGEON.replace('<svg ','<svg width="300" height="306" '))}}
 function close(){if(!open)return;open=false;cancelAnimationFrame(raf);box.classList.remove('on');document.documentElement.style.overflow='';setTimeout(()=>{if(!open)box.hidden=true},900);logo.focus()}
 logo.addEventListener('click',e=>{e.preventDefault();start()});
 box.querySelector('.home').addEventListener('click',close);
 skip.addEventListener('click',()=>{const all=(performance.now()-t0)/1000+skipped;if(all<TEXT)skipped+=TEXT-all});
-addEventListener('keydown',e=>{if(e.key==='Escape')close()});
-box.addEventListener('pointerdown',e=>{if(quiet||e.target.closest('a,button'))return;const r=devicePixelRatio>2?2:devicePixelRatio||1;blow(e.clientX*r,e.clientY*r,30)});
+addEventListener('keydown',e=>{if(e.key==='Escape')close();else if(open&&!quiet&&(e.key==='ArrowRight'||e.key===' ')){e.preventDefault();next()}});
+box.addEventListener('pointerdown',e=>{if(quiet||e.target.closest('a,button'))return;if(next())return;const r=devicePixelRatio>2?2:devicePixelRatio||1;blow(e.clientX*r,e.clientY*r,30)});
 addEventListener('resize',()=>{if(open){layout();swarm();if(quiet)frame(performance.now())}});
 }
 </script>
