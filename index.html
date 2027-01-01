@@ -331,7 +331,7 @@ function followers(path,t,n,from,a,drop=-1){for(let i=0;i<n;i++){const lag=.15+h
 /* ---------- the scenes: each fact told with pictures, one short line under it ---------- */
 const SCENES=[
  {d:7.5,k:'The Dark Age of the Web',say:'Cookies follow you from site to site.',src:'Google promised to stop them in Chrome, then dropped the plan in 2025 · TechSpot',draw(t,a){
-  const pts=[[W*.12,cy+U*.05],[W*.3,cy+U*.12],[W*.5,cy-U*.1],[W*.7,cy+U*.1],[W*.9,cy-U*.04]];
+  const pts=[[W*.12,cy-U*.1],[W*.3,cy-U*.02],[W*.5,cy-U*.2],[W*.7,cy-U*.04],[W*.9,cy-U*.16]];
   [['news',1],['shop',2],['video',3]].forEach(([n,i])=>planet(pts[i][0],pts[i][1]+U*.09,U*.05,n,a));
   const path=u=>route(pts,.4)(u/7);trail(path,t,'w',a);followers(path,t,34,.8,a);ship(...path(t),heading(path,t),a)}},
  {d:7.5,k:'The Dark Age of the Web',say:'Incognito hides you from people. Not from Google.',src:'Google agreed to delete billions of Incognito records in 2024 · NPR',draw(t,a){
@@ -345,9 +345,9 @@ const SCENES=[
   label(cl>.5?'incognito':'',q[0],q[1]+U*.06,a*cl);
   trail(path,t,'w',a*(1-cl*.8));ship(...q,heading(path,t),a,'w',1,cl)}},
  {d:7.5,k:'The Dark Age of the Web',say:'Your search box was paid for, not chosen.',src:'Google paid Apple an estimated $20B in 2022 · a US judge ruled “Google is a monopolist”, 2024 · NPR',draw(t,a){
-  const gx=W*.74,gates=[[gx,cy-U*.22],[gx,cy],[gx,cy+U*.22]],paid=1;
+  const gx=W*.74,gates=[[gx,cy-U*.25],[gx,cy-U*.08],[gx,cy+U*.09]],paid=1;
   gates.forEach((p,i)=>{const hot=i===paid;g.globalAlpha=1;ring(p[0],p[1],U*.065,hot?'y':'w',a*(hot?.9:.2),hot?1.6:1);if(hot){dot(p[0],p[1],'y',a*.6,0,U*.09/R);label('$20B',p[0],p[1]-U*.085,a,'#ffc45c')}else label('your pick?',p[0],p[1]+U*.095,a*.6)});
-  const start=[W*.12,cy-U*.05],aim=gates[0],pull=smooth((t-2.2)/2.6),end=[lerp(aim[0],gates[paid][0],pull),lerp(aim[1],gates[paid][1],pull)];
+  const start=[W*.12,cy-U*.1],aim=gates[0],pull=smooth((t-2.2)/2.6),end=[lerp(aim[0],gates[paid][0],pull),lerp(aim[1],gates[paid][1],pull)];
   const path=u=>{const k=smooth(u/6.2);return[lerp(start[0],end[0],k),lerp(start[1],end[1],k)+Math.sin(k*Math.PI)*U*.05]};
   if(pull>0)for(let i=0;i<5;i++){const q=path(t),o=(i-2)*U*.01;line(gates[paid][0]-U*.06,gates[paid][1]+o,q[0],q[1],'y',a*pull*.18,1)}
   trail(path,t,'w',a);ship(...path(t),heading(path,t),a*clamp(1-(t-6.3)/.6))}},
