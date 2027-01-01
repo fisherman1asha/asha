@@ -265,14 +265,14 @@ fit(); flock.forEach(d => { d.x = box.x + box.s * .5; d.y = box.y + box.s * .4; 
 #cosmos .home svg{height:18px;width:23px;margin-right:9px;fill:currentColor}
 #cosmos .skip{position:absolute;right:clamp(18px,6vw,96px);top:8px;font:inherit;font-size:15px;color:#a2a2a8;background:none;border:0;min-height:44px;cursor:pointer}
 #cosmos .skip[hidden]{display:none}
-#cosmos .kick{position:absolute;left:0;right:0;top:64px;text-align:center;font-size:13px;color:#ff6b4a;opacity:0;transition:opacity .8s}
+#cosmos .kick{position:absolute;left:0;right:0;top:64px;margin:0;max-width:none;text-align:center;font-size:13px;color:#ff6b4a;opacity:0;transition:opacity .8s}
 #cosmos .kick.in{opacity:1}
 #cosmos .say{position:absolute;left:50%;bottom:clamp(96px,17vh,150px);transform:translateX(-50%);width:min(820px,90vw);text-align:center;pointer-events:none}
-#cosmos .say p{margin:0;font-size:clamp(19px,2.6vw,30px);line-height:1.25;letter-spacing:-.03em;font-weight:700;text-wrap:balance;opacity:0;filter:blur(8px);transition:opacity .6s,filter .6s}
+#cosmos .say p{margin:0;max-width:none;font-size:clamp(19px,2.6vw,30px);line-height:1.25;letter-spacing:-.03em;font-weight:700;text-wrap:balance;opacity:0;filter:blur(8px);transition:opacity .6s,filter .6s}
 #cosmos .say p.in{opacity:1;filter:none}
 #cosmos .say small{display:block;margin-top:10px;font-size:12px;font-weight:400;letter-spacing:0;color:#7d7d87}
 #cosmos .cap{position:absolute;left:clamp(18px,6vw,96px);right:clamp(18px,6vw,96px);bottom:clamp(20px,5vh,48px);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;pointer-events:none}
-#cosmos .cap p{margin:0;font-size:clamp(15px,1.6vw,18px);color:#a2a2a8;opacity:0;transition:opacity 1.2s}
+#cosmos .cap p{margin:0;max-width:none;font-size:clamp(15px,1.6vw,18px);color:#a2a2a8;opacity:0;transition:opacity 1.2s}
 #cosmos.end .cap p{opacity:1}
 #cosmos .cap a{pointer-events:auto;font-weight:700;color:#f6f6f4;min-height:44px;display:flex;align-items:center}
 @media(prefers-reduced-motion:reduce){#cosmos,#cosmos .say p,#cosmos .cap p,#cosmos .kick{transition:none}}
@@ -335,7 +335,7 @@ const SCENES=[
   [['news',1],['shop',2],['video',3]].forEach(([n,i])=>planet(pts[i][0],pts[i][1]+U*.09,U*.05,n,a));
   const path=u=>route(pts,.4)(u/7);trail(path,t,'w',a);followers(path,t,34,.8,a);ship(...path(t),heading(path,t),a)}},
  {d:7.5,k:'The Dark Age of the Web',say:'Incognito hides you from people. Not from Google.',src:'Google agreed to delete billions of Incognito records in 2024 · NPR',draw(t,a){
-  const ex=W*.5,ey=cy-U*.2,rx=U*.3,ry=U*.11,path=u=>[lerp(W*.08,W*.92,u/7.5),cy+U*.17+Math.sin(u*1.2)*U*.04];
+  const ex=W*.5,ey=cy-U*.1,rx=U*.3,ry=U*.11,path=u=>[lerp(W*.08,W*.92,u/7.5),cy+U*.17+Math.sin(u*1.2)*U*.04];
   const q=path(t),cl=smooth((t-1.6)/.8);
   for(let i=0;i<=60;i++){const s=i/60,x=ex-rx+2*rx*s,o=Math.sin(s*Math.PI)*ry;dot(x,ey-o,'w',a*(.5+.5*hash(i)),1.3);dot(x,ey+o,'w',a*(.5+.5*hash(i+61)),1.3)}
   const dx=clamp((q[0]-ex)/(W*.45),-1,1)*rx*.45,dy=clamp((q[1]-ey)/(U*.5),-1,1)*ry*.3,ir=ry*.62;
