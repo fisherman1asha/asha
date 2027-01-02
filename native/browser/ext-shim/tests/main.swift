@@ -41,6 +41,9 @@ final class Env {
         self.shim = shim
         let configuration = WKWebViewConfiguration()
         configuration.webExtensionController = controller
+        // Pages and the extension's chrome.cookies must see the same cookies,
+        // as in Asha, where both use the default store.
+        configuration.websiteDataStore = controller.configuration.defaultWebsiteDataStore
         configuration.applicationNameForUserAgent = "Version/18.4 Safari/605.1.15"
         configuration.mediaTypesRequiringUserActionForPlayback = []
         webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 860), configuration: configuration)
@@ -108,8 +111,11 @@ final class Env {
 
     var tab: AshaExtTab? { shim?.tab(for: webView) }
 
+    // A click on the extension's button, as Asha's Extensions menu does it:
+    // the click is a user gesture, which grants activeTab for this tab.
     func clickButton() {
         guard let context else { return }
+        if let tab { context.userGesturePerformed(in: tab) }
         context.performAction(for: tab)
     }
 

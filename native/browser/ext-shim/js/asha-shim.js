@@ -94,6 +94,16 @@
     onChange: quiet('setting', 'onChange'),
   });
 
+  // Errors the extension doesn't catch go to Asha's log, so a broken
+  // extension says why.
+  const report = (kind, detail) => {
+    try { send('log', kind, [String(detail && (detail.stack || detail.message) || detail).slice(0, 500), String(g.location && g.location.pathname)]).catch(() => {}); } catch (_) {}
+  };
+  if (typeof g.addEventListener === 'function') {
+    g.addEventListener('error', (e) => report('error', e.error || e.message));
+    g.addEventListener('unhandledrejection', (e) => report('rejection', e.reason));
+  }
+
   // contextMenus is called menus in WebKit.
   if (!chrome.contextMenus && chrome.menus) { try { chrome.contextMenus = chrome.menus; } catch (_) {} }
 

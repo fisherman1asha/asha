@@ -146,7 +146,7 @@ lines.append(f'\n**Working: {ok_base} of {len(specs)} without the shim, {ok_shim
 lines.append('\n## Errors the extensions reported (shim run)\n')
 for key, ext_id, name in specs:
     row = shim.get(key, {})
-    errors = row.get('errors') or []
+    errors = (row.get('errors') or []) + [l for l in (row.get('shim_log') or []) if l.startswith('js.')][:4]
     if errors or row.get('background_error'):
         lines.append(f"- **{name}:** " + '; '.join([row.get('background_error', '')] + errors)[:400].strip('; '))
 

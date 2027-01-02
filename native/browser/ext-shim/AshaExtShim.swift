@@ -419,6 +419,10 @@ final class AshaExtShim: NSObject, WKWebExtensionControllerDelegate {
         case ("tts", "getVoices"):
             return AVSpeechSynthesisVoice.speechVoices().map { ["voiceName": $0.name, "lang": $0.language, "remote": false] }
 
+        case ("log", _):
+            note("js.\(method) \(context.webExtension.displayName ?? ""): \(args.compactMap { $0 as? String }.joined(separator: " @ "))")
+            return nil
+
         case ("tabCapture", _), ("desktopCapture", _):
             note("\(ns).\(method) unsupported")
             throw fail("Asha can't capture a tab's audio or video yet.")
