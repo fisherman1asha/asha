@@ -381,17 +381,10 @@
         try { ok = root[key] === made; } catch (_) {}
         if (ok) how.push(key + ':namespace'); else rootExtra.set(key, made);
       }
-      if (rootExtra.size) {
-        const rootProxy = new Proxy(root, {
-          get(target, prop) { if (rootExtra.has(prop)) return rootExtra.get(prop); return Reflect.get(target, prop, target); },
-          has(target, prop) { return rootExtra.has(prop) || Reflect.has(target, prop); },
-        });
-        for (const name of ['chrome', 'browser']) {
-          if (g[name] !== root) continue;
-          try { Object.defineProperty(g, name, { value: rootProxy, configurable: true, enumerable: true, writable: true }); } catch (_) { try { g[name] = rootProxy; } catch (_) {} }
-          how.push(name + (g[name] === rootProxy ? ':root' : ':FAILED') + '(' + [...rootExtra.keys()].join(',') + ')');
-        }
-      }
+      // Replacing chrome and browser themselves with proxies was tried on
+      // Jan 2: it stopped Dark Reader, I don't care about cookies and React
+      // DevTools' panels, and Tampermonkey still got WebKit's own event. So a
+      // namespace that WebKit won't let Asha replace keeps its gaps for now.
     }
     if (how.length) report('install', how.join(' '));
   };
