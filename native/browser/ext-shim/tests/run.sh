@@ -25,8 +25,23 @@ SERVER=$!
 trap 'kill $SERVER 2>/dev/null; rm -f "$HERE/fixtures/video.mp4"' EXIT
 sleep 1
 
+# Each extension runs in its own process, so one that crashes WebKit doesn't
+# take the others down with it.
+KEYS="probe control $(grep -v '^#' "$HERE/extensions.tsv" | cut -f1 | tr '\n' ' ')"
+[ -n "$ONLY" ] && KEYS="probe $ONLY"
 for mode in baseline shim; do
-  "$WORK/runner" "$mode" "$WORK/extensions" "$HERE/extensions.tsv" "$SHIM/js/asha-shim.js" "$HERE/probe" "$OUT" $ONLY 2>"$OUT/stderr-$mode.log" | tee "$OUT/run-$mode.log" || true
+  : > "$OUT/results-$mode.jsonl"
+  for key in $KEYS; do
+    rm -f "$OUT/results-$mode-$key.jsonl"
+    if "$WORK/runner" "$mode" "$WORK/extensions" "$HERE/extensions.tsv" "$SHIM/js/asha-shim.js" "$HERE/probe" "$OUT" "$key" >>"$OUT/run-$mode.log" 2>"$OUT/stderr-$mode-$key.log"; then :; else
+      code=$?
+      why=$(grep -v '^\s*$' "$OUT/stderr-$mode-$key.log" | tail -1 | tr -d '"\\' | cut -c1-160)
+      echo "$mode $key: CRASH exit $code $why" >>"$OUT/run-$mode.log"
+      [ "$key" = probe ] || printf '{"key":"%s","mode":"%s","ok":false,"detail":"runner crashed (exit %s): %s"}\n' "$key" "$mode" "$code" "$why" >>"$OUT/results-$mode.jsonl"
+    fi
+    [ -f "$OUT/results-$mode-$key.jsonl" ] && cat "$OUT/results-$mode-$key.jsonl" >>"$OUT/results-$mode.jsonl"
+  done
+  cat "$OUT/run-$mode.log"
 done
 
 python3 -I "$HERE/report.py" "$WORK/extensions" "$HERE/extensions.tsv" "$OUT" >/dev/null

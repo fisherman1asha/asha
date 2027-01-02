@@ -76,9 +76,15 @@ final class Env {
 
     func load(_ address: String) async {
         let url = URL(string: address.hasPrefix("http") ? address : fixtures + address)!
-        webView.load(URLRequest(url: url))
-        await sleep(0.3)
-        for _ in 0..<60 where webView.isLoading { await sleep(0.25) }
+        for attempt in 0..<2 {
+            webView.load(URLRequest(url: url))
+            // Wait until this page, not the one before it, has loaded.
+            for _ in 0..<80 {
+                await sleep(0.25)
+                if !webView.isLoading, webView.url?.host == url.host, webView.url?.path == url.path { return }
+            }
+            if attempt == 0 { print("reloading \(url.absoluteString) (url now \(webView.url?.absoluteString ?? "none"))") }
+        }
     }
 
     // Runs an expression that returns {ok, detail} in a web view.
@@ -327,7 +333,7 @@ func run() async {
     }
 
     // Which chrome.* APIs this WebKit has, seen from an extension page.
-    if only == nil {
+    if only == nil || only == "probe" {
         do {
             let folder = work.appendingPathComponent("probe")
             try copyFresh(probe, to: folder)
@@ -354,7 +360,7 @@ func run() async {
     }
 
     var lines: [String] = []
-    for spec in specs where only == nil || only == spec.key {
+    for spec in specs where only != "probe" && (only == nil || only == spec.key) {
         let started = Date()
         var record: [String: Any] = ["key": spec.key, "id": spec.id, "name": spec.name, "mode": mode]
         let controller = WKWebExtensionController(configuration: .nonPersistent())
@@ -409,7 +415,7 @@ func run() async {
         print("\(mode) \(spec.key): \((record["ok"] as? Bool) == true ? "OK  " : "FAIL") \(record["detail"] ?? "")")
         fflush(stdout)
     }
-    try? (lines.joined(separator: "\n") + "\n").write(to: out.appendingPathComponent("results-\(mode)\(only.map { "-" + $0 } ?? "").jsonl"), atomically: true, encoding: .utf8)
+    if !lines.isEmpty { try? (lines.joined(separator: "\n") + "\n").write(to: out.appendingPathComponent("results-\(mode)\(only.map { "-" + $0 } ?? "").jsonl"), atomically: true, encoding: .utf8) }
 }
 
 let app = NSApplication.shared
