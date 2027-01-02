@@ -1,0 +1,1552 @@
+{
+ "accessibilityFeatures": {
+  "events": [],
+  "flags": [],
+  "functions": [],
+  "memberFlags": {},
+  "properties": [
+   "animationPolicy",
+   "autoclick",
+   "caretHighlight",
+   "cursorColor",
+   "cursorHighlight",
+   "dictation",
+   "dockedMagnifier",
+   "focusHighlight",
+   "highContrast",
+   "largeCursor",
+   "screenMagnifier",
+   "selectToSpeak",
+   "spokenFeedback",
+   "stickyKeys",
+   "switchAccess",
+   "virtualKeyboard"
+  ]
+ },
+ "action": {
+  "events": [
+   "onClicked",
+   "onUserSettingsChanged"
+  ],
+  "flags": [],
+  "functions": [
+   "disable",
+   "enable",
+   "getBadgeBackgroundColor",
+   "getBadgeText",
+   "getBadgeTextColor",
+   "getPopup",
+   "getTitle",
+   "getUserSettings",
+   "isEnabled",
+   "openPopup",
+   "setBadgeBackgroundColor",
+   "setBadgeText",
+   "setBadgeTextColor",
+   "setIcon",
+   "setPopup",
+   "setTitle"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "alarms": {
+  "events": [
+   "onAlarm"
+  ],
+  "flags": [],
+  "functions": [
+   "create",
+   "getAll",
+   "clearAll",
+   "clear",
+   "get"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "audio": {
+  "events": [
+   "onDeviceListChanged",
+   "onLevelChanged",
+   "onMuteChanged"
+  ],
+  "flags": [
+   "chromeos"
+  ],
+  "functions": [
+   "getDevices",
+   "getMute",
+   "setActiveDevices",
+   "setMute",
+   "setProperties"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "bookmarks": {
+  "events": [
+   "onChanged",
+   "onChildrenReordered",
+   "onCreated",
+   "onImportBegan",
+   "onImportEnded",
+   "onMoved",
+   "onRemoved"
+  ],
+  "flags": [],
+  "functions": [
+   "create",
+   "get",
+   "getChildren",
+   "getRecent",
+   "getSubTree",
+   "getTree",
+   "move",
+   "remove",
+   "removeTree",
+   "search",
+   "update"
+  ],
+  "memberFlags": {},
+  "properties": [
+   "MAX_WRITE_OPERATIONS_PER_HOUR",
+   "MAX_SUSTAINED_WRITE_OPERATIONS_PER_MINUTE"
+  ]
+ },
+ "browserAction": {
+  "events": [
+   "onClicked"
+  ],
+  "flags": [],
+  "functions": [
+   "enable",
+   "setBadgeBackgroundColor",
+   "setBadgeText",
+   "setTitle",
+   "getBadgeText",
+   "setPopup",
+   "disable",
+   "getTitle",
+   "getBadgeBackgroundColor",
+   "getPopup",
+   "setIcon"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "browsingData": {
+  "events": [],
+  "flags": [],
+  "functions": [
+   "settings",
+   "removePluginData",
+   "removeServiceWorkers",
+   "removeFormData",
+   "removeFileSystems",
+   "remove",
+   "removePasswords",
+   "removeCookies",
+   "removeWebSQL",
+   "removeAppcache",
+   "removeCacheStorage",
+   "removeDownloads",
+   "removeLocalStorage",
+   "removeCache",
+   "removeHistory",
+   "removeIndexedDB"
+  ],
+  "memberFlags": {
+   "removeAppcache": [
+    "deprecated"
+   ],
+   "removePasswords": [
+    "deprecated"
+   ],
+   "removePluginData": [
+    "deprecated"
+   ],
+   "removeWebSQL": [
+    "deprecated"
+   ]
+  },
+  "properties": []
+ },
+ "certificateProvider": {
+  "events": [
+   "onCertificatesUpdateRequested",
+   "onSignatureRequested"
+  ],
+  "flags": [
+   "chromeos"
+  ],
+  "functions": [
+   "reportSignature",
+   "requestPin",
+   "setCertificates",
+   "stopPinRequest"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "commands": {
+  "events": [
+   "onCommand"
+  ],
+  "flags": [],
+  "functions": [
+   "getAll"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "contentSettings": {
+  "events": [],
+  "flags": [],
+  "functions": [],
+  "memberFlags": {},
+  "properties": [
+   "automaticDownloads",
+   "autoVerify",
+   "camera",
+   "clipboard",
+   "cookies",
+   "fullscreen",
+   "images",
+   "javascript",
+   "location",
+   "microphone",
+   "mouselock",
+   "notifications",
+   "plugins",
+   "popups",
+   "unsandboxedPlugins"
+  ]
+ },
+ "contextMenus": {
+  "events": [
+   "onClicked"
+  ],
+  "flags": [],
+  "functions": [
+   "create",
+   "remove",
+   "removeAll",
+   "update"
+  ],
+  "memberFlags": {},
+  "properties": [
+   "ACTION_MENU_TOP_LEVEL_LIMIT"
+  ]
+ },
+ "cookies": {
+  "events": [
+   "onChanged"
+  ],
+  "flags": [],
+  "functions": [
+   "getAllCookieStores",
+   "getPartitionKey",
+   "getAll",
+   "set",
+   "remove",
+   "get"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "debugger": {
+  "events": [
+   "onDetach",
+   "onEvent"
+  ],
+  "flags": [],
+  "functions": [
+   "attach",
+   "detach",
+   "sendCommand",
+   "getTargets"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "declarativeContent": {
+  "events": [
+   "onPageChanged"
+  ],
+  "flags": [],
+  "functions": [],
+  "memberFlags": {},
+  "properties": []
+ },
+ "declarativeNetRequest": {
+  "events": [
+   "onRuleMatchedDebug"
+  ],
+  "flags": [],
+  "functions": [
+   "getAvailableStaticRuleCount",
+   "getDisabledRuleIds",
+   "getDynamicRules",
+   "getEnabledRulesets",
+   "getMatchedRules",
+   "getSessionRules",
+   "isRegexSupported",
+   "setExtensionActionOptions",
+   "testMatchOutcome",
+   "updateDynamicRules",
+   "updateEnabledRulesets",
+   "updateSessionRules",
+   "updateStaticRules"
+  ],
+  "memberFlags": {},
+  "properties": [
+   "DYNAMIC_RULESET_ID",
+   "GETMATCHEDRULES_QUOTA_INTERVAL",
+   "GUARANTEED_MINIMUM_STATIC_RULES",
+   "MAX_GETMATCHEDRULES_CALLS_PER_INTERVAL",
+   "MAX_NUMBER_OF_DYNAMIC_RULES",
+   "MAX_NUMBER_OF_ENABLED_STATIC_RULESETS",
+   "MAX_NUMBER_OF_DYNAMIC_AND_SESSION_RULES",
+   "MAX_NUMBER_OF_REGEX_RULES",
+   "MAX_NUMBER_OF_SESSION_RULES",
+   "MAX_NUMBER_OF_STATIC_RULESETS",
+   "MAX_NUMBER_OF_UNSAFE_DYNAMIC_RULES",
+   "MAX_NUMBER_OF_UNSAFE_SESSION_RULES",
+   "SESSION_RULESET_ID"
+  ]
+ },
+ "declarativeWebRequest": {
+  "events": [
+   "onMessage",
+   "onRequest"
+  ],
+  "flags": [
+   "deprecated"
+  ],
+  "functions": [],
+  "memberFlags": {},
+  "properties": []
+ },
+ "desktopCapture": {
+  "events": [],
+  "flags": [],
+  "functions": [
+   "chooseDesktopMedia",
+   "cancelChooseDesktopMedia"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "devtools.inspectedWindow": {
+  "events": [
+   "onResourceAdded",
+   "onResourceContentCommitted"
+  ],
+  "flags": [],
+  "functions": [
+   "reload",
+   "eval",
+   "getResources"
+  ],
+  "memberFlags": {},
+  "properties": [
+   "tabId"
+  ]
+ },
+ "devtools.network": {
+  "events": [
+   "onRequestFinished",
+   "onNavigated"
+  ],
+  "flags": [],
+  "functions": [
+   "getHAR"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "devtools.panels": {
+  "events": [],
+  "flags": [],
+  "functions": [
+   "create",
+   "setOpenResourceHandler",
+   "setThemeChangeHandler",
+   "openResource"
+  ],
+  "memberFlags": {},
+  "properties": [
+   "elements",
+   "sources",
+   "themeName"
+  ]
+ },
+ "devtools.performance": {
+  "events": [
+   "onProfilingStarted",
+   "onProfilingStopped"
+  ],
+  "flags": [],
+  "functions": [],
+  "memberFlags": {},
+  "properties": []
+ },
+ "devtools.recorder": {
+  "events": [],
+  "flags": [],
+  "functions": [
+   "createView",
+   "registerRecorderExtensionPlugin"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "documentScan": {
+  "events": [],
+  "flags": [
+   "chromeos"
+  ],
+  "functions": [
+   "cancelScan",
+   "closeScanner",
+   "getOptionGroups",
+   "getScannerList",
+   "openScanner",
+   "readScanData",
+   "scan",
+   "setOptions",
+   "startScan"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "dom": {
+  "events": [],
+  "flags": [],
+  "functions": [
+   "openOrClosedShadowRoot"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "downloads": {
+  "events": [
+   "onChanged",
+   "onCreated",
+   "onErased",
+   "onDeterminingFilename"
+  ],
+  "flags": [],
+  "functions": [
+   "search",
+   "pause",
+   "getFileIcon",
+   "resume",
+   "cancel",
+   "download",
+   "open",
+   "show",
+   "showDefaultFolder",
+   "erase",
+   "removeFile",
+   "acceptDanger",
+   "setShelfEnabled",
+   "setUiOptions"
+  ],
+  "memberFlags": {
+   "setShelfEnabled": [
+    "deprecated"
+   ]
+  },
+  "properties": []
+ },
+ "enterprise.deviceAttributes": {
+  "events": [],
+  "flags": [
+   "chromeos"
+  ],
+  "functions": [
+   "getDirectoryDeviceId",
+   "getDeviceSerialNumber",
+   "getDeviceAssetId",
+   "getDeviceAnnotatedLocation",
+   "getDeviceHostname"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "enterprise.hardwarePlatform": {
+  "events": [],
+  "flags": [],
+  "functions": [
+   "getHardwarePlatformInfo"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "enterprise.login": {
+  "events": [],
+  "flags": [
+   "chromeos"
+  ],
+  "functions": [
+   "exitCurrentManagedGuestSession"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "enterprise.networkingAttributes": {
+  "events": [],
+  "flags": [
+   "chromeos"
+  ],
+  "functions": [
+   "getNetworkDetails"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "enterprise.platformKeys": {
+  "events": [],
+  "flags": [
+   "chromeos"
+  ],
+  "functions": [
+   "getTokens",
+   "getCertificates",
+   "importCertificate",
+   "removeCertificate",
+   "challengeKey",
+   "challengeMachineKey",
+   "challengeUserKey"
+  ],
+  "memberFlags": {
+   "challengeMachineKey": [
+    "deprecated"
+   ],
+   "challengeUserKey": [
+    "deprecated"
+   ]
+  },
+  "properties": []
+ },
+ "extension": {
+  "events": [
+   "onRequest",
+   "onRequestExternal"
+  ],
+  "flags": [],
+  "functions": [
+   "getBackgroundPage",
+   "getURL",
+   "setUpdateUrlData",
+   "getViews",
+   "isAllowedFileSchemeAccess",
+   "isAllowedIncognitoAccess",
+   "sendRequest",
+   "getExtensionTabs"
+  ],
+  "memberFlags": {
+   "getExtensionTabs": [
+    "deprecated"
+   ],
+   "getURL": [
+    "deprecated"
+   ],
+   "onRequest": [
+    "deprecated"
+   ],
+   "onRequestExternal": [
+    "deprecated"
+   ],
+   "sendRequest": [
+    "deprecated"
+   ]
+  },
+  "properties": [
+   "inIncognitoContext",
+   "lastError"
+  ]
+ },
+ "fileBrowserHandler": {
+  "events": [
+   "onExecute"
+  ],
+  "flags": [
+   "chromeos"
+  ],
+  "functions": [],
+  "memberFlags": {},
+  "properties": []
+ },
+ "fileSystemProvider": {
+  "events": [
+   "onAbortRequested",
+   "onAddWatcherRequested",
+   "onCloseFileRequested",
+   "onConfigureRequested",
+   "onCopyEntryRequested",
+   "onCreateDirectoryRequested",
+   "onCreateFileRequested",
+   "onDeleteEntryRequested",
+   "onExecuteActionRequested",
+   "onGetActionsRequested",
+   "onGetMetadataRequested",
+   "onMountRequested",
+   "onMoveEntryRequested",
+   "onOpenFileRequested",
+   "onReadDirectoryRequested",
+   "onReadFileRequested",
+   "onRemoveWatcherRequested",
+   "onTruncateRequested",
+   "onUnmountRequested",
+   "onWriteFileRequested"
+  ],
+  "flags": [
+   "chromeos"
+  ],
+  "functions": [
+   "get",
+   "getAll",
+   "mount",
+   "notify",
+   "unmount"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "fontSettings": {
+  "events": [
+   "onDefaultFixedFontSizeChanged",
+   "onDefaultFontSizeChanged",
+   "onMinimumFontSizeChanged",
+   "onFontChanged"
+  ],
+  "flags": [],
+  "functions": [
+   "setDefaultFontSize",
+   "getFont",
+   "getDefaultFontSize",
+   "getMinimumFontSize",
+   "setMinimumFontSize",
+   "getDefaultFixedFontSize",
+   "clearDefaultFontSize",
+   "setDefaultFixedFontSize",
+   "clearFont",
+   "setFont",
+   "clearMinimumFontSize",
+   "getFontList",
+   "clearDefaultFixedFontSize"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "gcm": {
+  "events": [
+   "onMessage",
+   "onMessagesDeleted",
+   "onSendError"
+  ],
+  "flags": [],
+  "functions": [
+   "register",
+   "unregister",
+   "send"
+  ],
+  "memberFlags": {},
+  "properties": [
+   "MAX_MESSAGE_SIZE"
+  ]
+ },
+ "history": {
+  "events": [
+   "onVisited",
+   "onVisitRemoved"
+  ],
+  "flags": [],
+  "functions": [
+   "search",
+   "addUrl",
+   "deleteRange",
+   "deleteAll",
+   "getVisits",
+   "deleteUrl"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "identity": {
+  "events": [
+   "onSignInChanged"
+  ],
+  "flags": [],
+  "functions": [
+   "clearAllCachedAuthTokens",
+   "getAccounts",
+   "getAuthToken",
+   "getProfileUserInfo",
+   "removeCachedAuthToken",
+   "launchWebAuthFlow",
+   "getRedirectURL"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "idle": {
+  "events": [
+   "onStateChanged"
+  ],
+  "flags": [],
+  "functions": [
+   "queryState",
+   "setDetectionInterval",
+   "getAutoLockDelay"
+  ],
+  "memberFlags": {
+   "getAutoLockDelay": [
+    "chromeos"
+   ]
+  },
+  "properties": []
+ },
+ "input.ime": {
+  "events": [
+   "onBlur",
+   "onAssistiveWindowButtonClicked",
+   "onCandidateClicked",
+   "onKeyEvent",
+   "onDeactivated",
+   "onInputContextUpdate",
+   "onActivate",
+   "onFocus",
+   "onMenuItemActivated",
+   "onSurroundingTextChanged",
+   "onReset"
+  ],
+  "flags": [
+   "chromeos"
+  ],
+  "functions": [
+   "setMenuItems",
+   "commitText",
+   "setCandidates",
+   "setComposition",
+   "updateMenuItems",
+   "setAssistiveWindowProperties",
+   "setAssistiveWindowButtonHighlighted",
+   "setCandidateWindowProperties",
+   "clearComposition",
+   "setCursorPosition",
+   "sendKeyEvents",
+   "hideInputView",
+   "deleteSurroundingText",
+   "keyEventHandled"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "instanceID": {
+  "events": [
+   "onTokenRefresh"
+  ],
+  "flags": [],
+  "functions": [
+   "deleteID",
+   "deleteToken",
+   "getCreationTime",
+   "getID",
+   "getToken"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "loginState": {
+  "events": [
+   "onSessionStateChanged"
+  ],
+  "flags": [
+   "chromeos"
+  ],
+  "functions": [
+   "getProfileType",
+   "getSessionState"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "management": {
+  "events": [
+   "onDisabled",
+   "onUninstalled",
+   "onInstalled",
+   "onEnabled"
+  ],
+  "flags": [],
+  "functions": [
+   "setEnabled",
+   "getPermissionWarningsById",
+   "get",
+   "getAll",
+   "getPermissionWarningsByManifest",
+   "launchApp",
+   "uninstall",
+   "getSelf",
+   "installReplacementWebApp",
+   "uninstallSelf",
+   "createAppShortcut",
+   "setLaunchType",
+   "generateAppForLink"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "mimeHandler": {
+  "events": [],
+  "flags": [],
+  "functions": [
+   "abortAndFallbackToNativeHandler",
+   "getMimeHandlerOptions",
+   "getStreamInfo",
+   "setMimeHandlerOptions"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "notifications": {
+  "events": [
+   "onButtonClicked",
+   "onClicked",
+   "onClosed",
+   "onPermissionLevelChanged",
+   "onShowSettings"
+  ],
+  "flags": [],
+  "functions": [
+   "clear",
+   "create",
+   "getAll",
+   "getPermissionLevel",
+   "update"
+  ],
+  "memberFlags": {
+   "onShowSettings": [
+    "deprecated"
+   ]
+  },
+  "properties": []
+ },
+ "offscreen": {
+  "events": [],
+  "flags": [],
+  "functions": [
+   "createDocument",
+   "closeDocument",
+   "hasDocument"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "omnibox": {
+  "events": [
+   "onInputEntered",
+   "onInputChanged",
+   "onInputStarted",
+   "onInputCancelled",
+   "onDeleteSuggestion"
+  ],
+  "flags": [],
+  "functions": [
+   "setDefaultSuggestion"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "pageAction": {
+  "events": [
+   "onClicked"
+  ],
+  "flags": [],
+  "functions": [
+   "hide",
+   "show",
+   "setTitle",
+   "setPopup",
+   "getTitle",
+   "getPopup",
+   "setIcon"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "pageCapture": {
+  "events": [],
+  "flags": [],
+  "functions": [
+   "saveAsMHTML"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "permissions": {
+  "events": [
+   "onRemoved",
+   "onAdded"
+  ],
+  "flags": [],
+  "functions": [
+   "addHostAccessRequest",
+   "contains",
+   "getAll",
+   "request",
+   "remove",
+   "removeHostAccessRequest"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "platformKeys": {
+  "events": [],
+  "flags": [
+   "chromeos"
+  ],
+  "functions": [
+   "selectClientCertificates",
+   "getKeyPair",
+   "getKeyPairBySpki",
+   "subtleCrypto",
+   "verifyTLSServerCertificate"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "power": {
+  "events": [],
+  "flags": [],
+  "functions": [
+   "requestKeepAwake",
+   "releaseKeepAwake",
+   "reportActivity"
+  ],
+  "memberFlags": {
+   "reportActivity": [
+    "chromeos"
+   ]
+  },
+  "properties": []
+ },
+ "printerProvider": {
+  "events": [
+   "onGetPrintersRequested",
+   "onGetUsbPrinterInfoRequested",
+   "onGetCapabilityRequested",
+   "onPrintRequested"
+  ],
+  "flags": [],
+  "functions": [],
+  "memberFlags": {},
+  "properties": []
+ },
+ "printing": {
+  "events": [
+   "onJobStatusChanged"
+  ],
+  "flags": [
+   "chromeos"
+  ],
+  "functions": [
+   "cancelJob",
+   "getJobStatus",
+   "getPrinterInfo",
+   "getPrinters",
+   "submitJob"
+  ],
+  "memberFlags": {},
+  "properties": [
+   "MAX_GET_PRINTER_INFO_CALLS_PER_MINUTE",
+   "MAX_SUBMIT_JOB_CALLS_PER_MINUTE"
+  ]
+ },
+ "printingMetrics": {
+  "events": [
+   "onPrintJobFinished"
+  ],
+  "flags": [
+   "chromeos"
+  ],
+  "functions": [
+   "getPrintJobs"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "privacy": {
+  "events": [],
+  "flags": [],
+  "functions": [],
+  "memberFlags": {},
+  "properties": [
+   "services",
+   "network",
+   "websites"
+  ]
+ },
+ "proxy": {
+  "events": [
+   "onProxyError"
+  ],
+  "flags": [],
+  "functions": [],
+  "memberFlags": {},
+  "properties": [
+   "settings"
+  ]
+ },
+ "publicSuffix": {
+  "events": [],
+  "flags": [],
+  "functions": [
+   "getDomain",
+   "getKnownSuffix",
+   "isKnownSuffix"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "readingList": {
+  "events": [
+   "onEntryAdded",
+   "onEntryRemoved",
+   "onEntryUpdated"
+  ],
+  "flags": [],
+  "functions": [
+   "addEntry",
+   "query",
+   "removeEntry",
+   "updateEntry"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "runtime": {
+  "events": [
+   "onConnect",
+   "onConnectExternal",
+   "onConnectNative",
+   "onEnabled",
+   "onExtensionLoaded",
+   "onSuspend",
+   "onStartup",
+   "onInstalled",
+   "onSuspendCanceled",
+   "onMessage",
+   "onMessageExternal",
+   "onRestartRequired",
+   "onUpdateAvailable",
+   "onBrowserUpdateAvailable",
+   "onUserScriptConnect",
+   "onUserScriptMessage"
+  ],
+  "flags": [],
+  "functions": [
+   "connect",
+   "connectNative",
+   "getBackgroundPage",
+   "getContexts",
+   "getManifest",
+   "getPackageDirectoryEntry",
+   "getPlatformInfo",
+   "getURL",
+   "getVersion",
+   "reload",
+   "requestUpdateCheck",
+   "restart",
+   "restartAfterDelay",
+   "sendMessage",
+   "sendNativeMessage",
+   "setUninstallURL",
+   "openOptionsPage"
+  ],
+  "memberFlags": {
+   "getBackgroundPage": [
+    "deprecated"
+   ],
+   "onBrowserUpdateAvailable": [
+    "deprecated"
+   ]
+  },
+  "properties": [
+   "lastError",
+   "id"
+  ]
+ },
+ "scripting": {
+  "events": [],
+  "flags": [],
+  "functions": [
+   "executeScript",
+   "insertCSS",
+   "removeCSS",
+   "registerContentScripts",
+   "unregisterContentScripts",
+   "getRegisteredContentScripts",
+   "updateContentScripts"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "search": {
+  "events": [],
+  "flags": [],
+  "functions": [
+   "query"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "sessions": {
+  "events": [
+   "onChanged"
+  ],
+  "flags": [],
+  "functions": [
+   "getRecentlyClosed",
+   "getDevices",
+   "restore"
+  ],
+  "memberFlags": {},
+  "properties": [
+   "MAX_SESSION_RESULTS"
+  ]
+ },
+ "sidePanel": {
+  "events": [
+   "onClosed",
+   "onOpened"
+  ],
+  "flags": [],
+  "functions": [
+   "close",
+   "getLayout",
+   "getOptions",
+   "getPanelBehavior",
+   "open",
+   "setOptions",
+   "setPanelBehavior"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "storage": {
+  "events": [
+   "onChanged"
+  ],
+  "flags": [],
+  "functions": [],
+  "memberFlags": {},
+  "properties": [
+   "local",
+   "sync",
+   "managed",
+   "session"
+  ]
+ },
+ "system.cpu": {
+  "events": [],
+  "flags": [],
+  "functions": [
+   "getInfo"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "system.display": {
+  "events": [
+   "onDisplayChanged"
+  ],
+  "flags": [],
+  "functions": [
+   "getInfo",
+   "getDisplayLayout",
+   "setDisplayProperties",
+   "setDisplayLayout",
+   "enableUnifiedDesktop",
+   "overscanCalibrationStart",
+   "overscanCalibrationAdjust",
+   "overscanCalibrationReset",
+   "overscanCalibrationComplete",
+   "showNativeTouchCalibration",
+   "startCustomTouchCalibration",
+   "completeCustomTouchCalibration",
+   "clearTouchCalibration",
+   "setMirrorMode"
+  ],
+  "memberFlags": {
+   "clearTouchCalibration": [
+    "chromeos"
+   ],
+   "completeCustomTouchCalibration": [
+    "chromeos"
+   ],
+   "enableUnifiedDesktop": [
+    "chromeos"
+   ],
+   "getDisplayLayout": [
+    "chromeos"
+   ],
+   "overscanCalibrationAdjust": [
+    "chromeos"
+   ],
+   "overscanCalibrationComplete": [
+    "chromeos"
+   ],
+   "overscanCalibrationReset": [
+    "chromeos"
+   ],
+   "overscanCalibrationStart": [
+    "chromeos"
+   ],
+   "setDisplayLayout": [
+    "chromeos"
+   ],
+   "setDisplayProperties": [
+    "chromeos"
+   ],
+   "setMirrorMode": [
+    "chromeos"
+   ],
+   "showNativeTouchCalibration": [
+    "chromeos"
+   ],
+   "startCustomTouchCalibration": [
+    "chromeos"
+   ]
+  },
+  "properties": []
+ },
+ "system.memory": {
+  "events": [],
+  "flags": [],
+  "functions": [
+   "getInfo"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "system.storage": {
+  "events": [
+   "onAttached",
+   "onDetached"
+  ],
+  "flags": [],
+  "functions": [
+   "getInfo",
+   "ejectDevice",
+   "getAvailableCapacity"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "systemLog": {
+  "events": [],
+  "flags": [
+   "chromeos"
+  ],
+  "functions": [
+   "add"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "tabCapture": {
+  "events": [
+   "onStatusChanged"
+  ],
+  "flags": [],
+  "functions": [
+   "capture",
+   "getCapturedTabs",
+   "getMediaStreamId"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "tabGroups": {
+  "events": [
+   "onCreated",
+   "onMoved",
+   "onRemoved",
+   "onUpdated"
+  ],
+  "flags": [],
+  "functions": [
+   "get",
+   "move",
+   "query",
+   "update"
+  ],
+  "memberFlags": {},
+  "properties": [
+   "TAB_GROUP_ID_NONE"
+  ]
+ },
+ "tabs": {
+  "events": [
+   "onHighlighted",
+   "onRemoved",
+   "onUpdated",
+   "onAttached",
+   "onMoved",
+   "onDetached",
+   "onCreated",
+   "onActivated",
+   "onReplaced",
+   "onSelectionChanged",
+   "onActiveChanged",
+   "onHighlightChanged",
+   "onZoomChange"
+  ],
+  "flags": [],
+  "functions": [
+   "executeScript",
+   "get",
+   "getAllInWindow",
+   "getCurrent",
+   "getSelected",
+   "create",
+   "createSplit",
+   "unsplit",
+   "move",
+   "update",
+   "remove",
+   "captureVisibleTab",
+   "reload",
+   "duplicate",
+   "sendMessage",
+   "sendRequest",
+   "connect",
+   "insertCSS",
+   "removeCSS",
+   "highlight",
+   "query",
+   "detectLanguage",
+   "setZoom",
+   "getZoom",
+   "setZoomSettings",
+   "getZoomSettings",
+   "discard",
+   "goForward",
+   "goBack",
+   "group",
+   "ungroup"
+  ],
+  "memberFlags": {
+   "executeScript": [
+    "deprecated"
+   ],
+   "getAllInWindow": [
+    "deprecated"
+   ],
+   "getSelected": [
+    "deprecated"
+   ],
+   "insertCSS": [
+    "deprecated"
+   ],
+   "onActiveChanged": [
+    "deprecated"
+   ],
+   "onHighlightChanged": [
+    "deprecated"
+   ],
+   "onSelectionChanged": [
+    "deprecated"
+   ],
+   "removeCSS": [
+    "deprecated"
+   ],
+   "sendRequest": [
+    "deprecated"
+   ]
+  },
+  "properties": []
+ },
+ "topSites": {
+  "events": [],
+  "flags": [],
+  "functions": [
+   "get"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "tts": {
+  "events": [
+   "onVoicesChanged"
+  ],
+  "flags": [],
+  "functions": [
+   "getVoices",
+   "isSpeaking",
+   "pause",
+   "resume",
+   "speak",
+   "stop"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "ttsEngine": {
+  "events": [
+   "onInstallLanguageRequest",
+   "onLanguageStatusRequest",
+   "onPause",
+   "onResume",
+   "onSpeak",
+   "onSpeakWithAudioStream",
+   "onStop",
+   "onUninstallLanguageRequest"
+  ],
+  "flags": [],
+  "functions": [
+   "updateLanguage",
+   "updateVoices"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "userScripts": {
+  "events": [],
+  "flags": [],
+  "functions": [
+   "configureWorld",
+   "getScripts",
+   "getWorldConfigurations",
+   "execute",
+   "register",
+   "resetWorldConfiguration",
+   "unregister",
+   "update"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "vpnProvider": {
+  "events": [
+   "onPlatformMessage",
+   "onPacketReceived",
+   "onConfigRemoved",
+   "onConfigCreated",
+   "onUIEvent"
+  ],
+  "flags": [
+   "chromeos"
+  ],
+  "functions": [
+   "createConfig",
+   "destroyConfig",
+   "setParameters",
+   "sendPacket",
+   "notifyConnectionStateChanged"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "wallpaper": {
+  "events": [],
+  "flags": [
+   "deprecated",
+   "chromeos"
+  ],
+  "functions": [
+   "setWallpaper"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "webAuthenticationProxy": {
+  "events": [
+   "onCreateRequest",
+   "onGetRequest",
+   "onIsUvpaaRequest",
+   "onRemoteSessionStateChange",
+   "onRequestCanceled"
+  ],
+  "flags": [],
+  "functions": [
+   "attach",
+   "completeCreateRequest",
+   "completeGetRequest",
+   "completeIsUvpaaRequest",
+   "detach"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "webNavigation": {
+  "events": [
+   "onReferenceFragmentUpdated",
+   "onCompleted",
+   "onHistoryStateUpdated",
+   "onCreatedNavigationTarget",
+   "onTabReplaced",
+   "onBeforeNavigate",
+   "onCommitted",
+   "onDOMContentLoaded",
+   "onErrorOccurred"
+  ],
+  "flags": [],
+  "functions": [
+   "getFrame",
+   "getAllFrames"
+  ],
+  "memberFlags": {},
+  "properties": []
+ },
+ "webRequest": {
+  "events": [
+   "onActionIgnored",
+   "onBeforeRequest",
+   "onBeforeSendHeaders",
+   "onSendHeaders",
+   "onHeadersReceived",
+   "onAuthRequired",
+   "onResponseStarted",
+   "onBeforeRedirect",
+   "onCompleted",
+   "onErrorOccurred"
+  ],
+  "flags": [],
+  "functions": [
+   "handlerBehaviorChanged"
+  ],
+  "memberFlags": {},
+  "properties": [
+   "MAX_HANDLER_BEHAVIOR_CHANGED_CALLS_PER_10_MINUTES"
+  ]
+ },
+ "windows": {
+  "events": [
+   "onRemoved",
+   "onCreated",
+   "onFocusChanged",
+   "onBoundsChanged"
+  ],
+  "flags": [],
+  "functions": [
+   "get",
+   "getCurrent",
+   "create",
+   "getAll",
+   "update",
+   "remove",
+   "getLastFocused"
+  ],
+  "memberFlags": {},
+  "properties": [
+   "WINDOW_ID_CURRENT",
+   "WINDOW_ID_NONE"
+  ]
+ }
+}
