@@ -158,6 +158,7 @@ xcrun swiftc \
   "$SCRIPT_DIR/AshaShortcuts.swift" \
   "$SCRIPT_DIR/ext-shim/AshaExtShim.swift" \
   "$SCRIPT_DIR/ext-shim/AshaExtShimAsha.swift" \
+  "$SCRIPT_DIR/ext-shim/AshaDevTools.swift" \
   -O \
   -target arm64-apple-macos13.0 \
   -framework AppKit \

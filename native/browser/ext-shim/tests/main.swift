@@ -176,6 +176,20 @@ func runTest(_ key: String, _ env: Env) async -> (Bool, String) {
         await env.load("/react.html")
         return await env.waitFor("const h = window.__REACT_DEVTOOLS_GLOBAL_HOOK__; return { ok: !!h && !!h.renderers && h.renderers.size > 0, detail: h ? 'hook, renderers ' + (h.renderers ? h.renderers.size : '-') : 'no hook' };", seconds: 15)
 
+    case "devtools":
+        // React DevTools' panel in WebKit's Web Inspector, opened as Asha's
+        // Developer Tools menu opens it.
+        await env.load("/react.html")
+        _ = await env.waitFor("return { ok: !!window.__REACT_DEVTOOLS_GLOBAL_HOOK__, detail: '' };", seconds: 10)
+        let available = AshaDevTools.isAvailable(for: env.webView)
+        let opened = AshaDevTools.perform(.show, on: env.webView)
+        let end = Date().addingTimeInterval(20)
+        while Date() < end {
+            if let line = env.log.first(where: { $0.hasPrefix("js.devtools") }) { return (true, "inspector opened; " + line) }
+            await env.sleep(0.5)
+        }
+        return (false, "inspector available \(available), opened \(opened), visible \(AshaDevTools.isVisible(for: env.webView)); React's DevTools page never loaded")
+
     case "vue":
         await env.load("/vue.html")
         return await env.waitFor("const h = window.__VUE_DEVTOOLS_GLOBAL_HOOK__; return { ok: !!h, detail: h ? 'hook: ' + Object.keys(h).slice(0, 6).join(',') : 'no hook' };", seconds: 15)

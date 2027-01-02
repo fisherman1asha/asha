@@ -40,6 +40,8 @@ final class AshaExtShimAsha: NSObject, NSMenuDelegate {
     private var reloaded: [String: WKWebExtensionContext] = [:]
     private let menuItem = NSMenuItem(title: "Extensions", action: nil, keyEquivalent: "")
     private var notificationsAllowed: Bool?
+    private var devToolsHooked = false
+    private var originalDevTools: (target: AnyObject?, action: Selector?) = (nil, nil)
 
     static func patchSavedFolders() {
         guard let script else { NSLog("Asha ext-shim: asha-shim.js isn't in the app"); return }
@@ -104,6 +106,7 @@ final class AshaExtShimAsha: NSObject, NSMenuDelegate {
                 shim.setActive(tab)
             }
         }
+        hookDeveloperTools()
         if let main = NSApp.mainMenu, main.index(of: menuItem) < 0 {
             let windowMenu = main.items.firstIndex { $0.submenu == NSApp.windowsMenu }
             main.insertItem(menuItem, at: windowMenu ?? max(0, main.items.count - 1))
@@ -121,6 +124,61 @@ final class AshaExtShimAsha: NSObject, NSMenuDelegate {
         var after: [WKWebView] = []
         for window in NSApp.windows { if let content = window.contentView { webViews(in: content, into: &after) } }
         return after.first { new in !before.contains { $0 === new } && new.configuration.webExtensionController === shim.controller }
+    }
+
+    // MARK: Developer tools
+
+    // View › Developer Tools (Option-Command-I) opens WebKit's Web Inspector
+    // for a WebKit page instead of telling how to find it; a Blink page keeps
+    // Chromium's DevTools. Inspect Element and JavaScript Console go next to it.
+    private func hookDeveloperTools() {
+        guard !devToolsHooked, let main = NSApp.mainMenu else { return }
+        for top in main.items {
+            guard let menu = top.submenu,
+                  let item = menu.items.first(where: { $0.keyEquivalent == "i" && $0.keyEquivalentModifierMask.contains([.command, .option]) }) else { continue }
+            originalDevTools = (item.target, item.action)
+            item.target = self
+            item.action = #selector(developerTools(_:))
+            let index = menu.index(of: item)
+            let inspect = NSMenuItem(title: ashaText("Inspect Element"), action: #selector(inspectElement(_:)), keyEquivalent: "c")
+            inspect.keyEquivalentModifierMask = [.command, .option]
+            inspect.target = self
+            let console = NSMenuItem(title: ashaText("JavaScript Console"), action: #selector(javaScriptConsole(_:)), keyEquivalent: "")
+            console.target = self
+            menu.insertItem(inspect, at: index + 1)
+            menu.insertItem(console, at: index + 2)
+            devToolsHooked = true
+            return
+        }
+    }
+
+    private func hasVisibleBlink(_ view: NSView) -> Bool {
+        if String(describing: type(of: view)).contains("AshaBlinkView"), !view.isHiddenOrHasHiddenAncestor, view.visibleRect.width > 50 { return true }
+        return view.subviews.contains { hasVisibleBlink($0) }
+    }
+
+    private var frontWebKitView: WKWebView? {
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow, let content = window.contentView, !hasVisibleBlink(content) else { return nil }
+        return shim.activeTab(in: window)?.webView
+    }
+
+    private func runOriginal(_ sender: Any?) {
+        if let action = originalDevTools.action { NSApp.sendAction(action, to: originalDevTools.target, from: sender) }
+    }
+
+    @objc private func developerTools(_ sender: Any?) {
+        if let webView = frontWebKitView, AshaDevTools.perform(.show, on: webView) { return }
+        runOriginal(sender)
+    }
+
+    @objc private func inspectElement(_ sender: Any?) {
+        if let webView = frontWebKitView, AshaDevTools.perform(.toggleElementSelection, on: webView) { return }
+        runOriginal(sender)
+    }
+
+    @objc private func javaScriptConsole(_ sender: Any?) {
+        if let webView = frontWebKitView, AshaDevTools.perform(.showConsole, on: webView) { return }
+        runOriginal(sender)
     }
 
     // MARK: Extensions added while Asha runs

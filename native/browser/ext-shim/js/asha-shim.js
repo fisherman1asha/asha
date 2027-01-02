@@ -334,6 +334,23 @@
   };
   installNamespaces();
 
+  // An extension's DevTools page says when the Web Inspector loaded it, so
+  // the log (and the tests) can tell whether its panel can appear.
+  try {
+    const manifest = chrome.runtime && chrome.runtime.getManifest ? chrome.runtime.getManifest() : {};
+    const page = manifest.devtools_page && '/' + String(manifest.devtools_page).replace(/^\//, '');
+    if (page && g.location && g.location.pathname === page) {
+      report('devtools', `devtools page loaded, chrome.devtools ${chrome.devtools ? 'present' : 'missing'}`);
+      const panels = chrome.devtools && chrome.devtools.panels;
+      if (panels && typeof panels.create === 'function') {
+        const create = panels.create.bind(panels);
+        try {
+          panels.create = (title, ...rest) => { report('devtools', `panel created: ${title}`); return create(title, ...rest); };
+        } catch (_) {}
+      }
+    }
+  } catch (_) {}
+
   // contextMenus is called menus in WebKit.
   if (!chrome.contextMenus && chrome.menus) { try { chrome.contextMenus = chrome.menus; } catch (_) {} }
 
