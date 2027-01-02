@@ -136,21 +136,26 @@
   // object, it is kept here, and the namespace is later replaced by a proxy
   // that answers with it (installNamespaces, at the end of this section).
   const overrides = new Map();
-  const setMember = (ns, name, made, proxyIfRefused = true) => {
-    try { Object.defineProperty(ns, name, { value: made, configurable: true, enumerable: true, writable: true }); } catch (_) {}
+  const setMember = (ns, name, made, proxyIfRefused = false) => {
+    try { ns[name] = made; } catch (_) {}
     let ok = false;
+    try { ok = ns[name] === made; } catch (_) {}
+    if (!ok) { try { Object.defineProperty(ns, name, { value: made, configurable: true, enumerable: true, writable: true }); } catch (_) {} }
     try { ok = ns[name] === made; } catch (_) {}
     if (!ok && proxyIfRefused) {
       if (!overrides.has(ns)) overrides.set(ns, new Map());
       overrides.get(ns).set(name, made);
     }
   };
-  const fill = (ns, name, made) => {
+  // A proxy in front of a whole WebKit namespace broke Dark Reader and
+  // others on macOS 15.8, so only these namespaces get one, for what they lack.
+  const PROXY_OK = new Set(['webNavigation']);
+  const fill = (ns, name, made, nsName = '') => {
     if (!ns) return;
     let current;
     try { current = ns[name]; } catch (_) {}
     if (current !== undefined && current !== null) return;
-    setMember(ns, name, made);
+    setMember(ns, name, made, PROXY_OK.has(nsName));
   };
   const badgeColors = new Map();
   const setBadgeTextColor = value(({ color, tabId } = {}) => { badgeColors.set(tabId ?? -1, color); });
@@ -183,7 +188,7 @@
     for (const [path, names] of Object.entries(CHROME_EVENTS)) {
       const ns = nsOf(root, path);
       if (!ns || typeof ns !== 'object') continue;
-      for (const name of names) fill(ns, name, quiet(path, name));
+      for (const name of names) fill(ns, name, quiet(path, name), path);
     }
   }
 
