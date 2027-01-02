@@ -252,7 +252,7 @@ func runTest(_ key: String, _ env: Env) async -> (Bool, String) {
         let end = Date().addingTimeInterval(10)
         while Date() < end && env.popup?.popupWebView == nil { await env.sleep(0.3) }
         guard let popup = env.popup?.popupWebView else { return (false, "popup wasn't shown") }
-        return await env.waitFor("return { ok: document.body.innerText.includes('asha_test'), detail: document.body.innerText.slice(0, 120) };", seconds: 12, in: popup)
+        return await env.waitFor("return { ok: document.body.innerText.includes('asha_test'), detail: document.body.innerText.replace(/\\s+/g, ' ').slice(0, 300) };", seconds: 12, in: popup)
 
     case "tampermonkey":
         await env.load("/hello.user.js")
@@ -414,7 +414,10 @@ func run() async {
                 if !finished { record["background_error"] = "background didn't start in 15 s" }
                 await env.sleep(4)
             }
-            let (ok, detail) = await runTest(spec.key, env)
+            var (ok, detail) = await runTest(spec.key, env)
+            if !ok, let shim, !shim.log.isEmpty {
+                detail += " [shim: " + shim.log.suffix(4).joined(separator: " / ").replacingOccurrences(of: "\n", with: " ").prefix(400) + "]"
+            }
             record["ok"] = ok
             record["detail"] = detail
             env.close()

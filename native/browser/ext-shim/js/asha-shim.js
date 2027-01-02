@@ -97,11 +97,47 @@
   // Errors the extension doesn't catch go to Asha's log, so a broken
   // extension says why.
   const report = (kind, detail) => {
-    try { send('log', kind, [String(detail && (detail.stack || detail.message) || detail).slice(0, 500), String(g.location && g.location.pathname)]).catch(() => {}); } catch (_) {}
+    const text = detail && typeof detail === 'object'
+      ? `${detail.name || 'Error'}: ${detail.message || JSON.stringify(detail)}\n${(detail.stack || '').split('\n').slice(0, 3).join('\n')}`
+      : String(detail);
+    try { send('log', kind, [text.slice(0, 600), String(g.location && g.location.pathname)]).catch(() => {}); } catch (_) {}
   };
   if (typeof g.addEventListener === 'function') {
     g.addEventListener('error', (e) => report('error', e.error || e.message));
     g.addEventListener('unhandledrejection', (e) => report('rejection', e.reason));
+  }
+  if (g.console && typeof g.console.error === 'function') {
+    const original = g.console.error.bind(g.console);
+    let sent = 0;
+    g.console.error = (...args) => {
+      if (sent++ < 20) report('console', args.map((a) => (a && a.message) || (typeof a === 'object' ? (() => { try { return JSON.stringify(a); } catch (_) { return String(a); } })() : String(a))).join(' '));
+      return original(...args);
+    };
+  }
+
+  // WebKit's webRequest only watches requests: a listener that asks to block
+  // or to see headers is refused, and the extension's setup stops there. Such a
+  // listener is added again without those options, so it still sees requests
+  // (it can't block them), and Asha's log says so.
+  const webRequest = chrome.webRequest;
+  if (webRequest) {
+    for (const name of Object.keys(webRequest).concat(Object.getOwnPropertyNames(Object.getPrototypeOf(webRequest) || {}))) {
+      let ev;
+      try { ev = webRequest[name]; } catch (_) { continue; }
+      if (!ev || typeof ev.addListener !== 'function' || ev.__ashaWrapped) continue;
+      const add = ev.addListener.bind(ev);
+      try {
+        Object.defineProperty(ev, 'addListener', { configurable: true, value: (fn, filter, extra) => {
+          try { return add(fn, filter, extra); } catch (error) {
+            if (!Array.isArray(extra)) throw error;
+            const kept = extra.filter((x) => !['blocking', 'asyncBlocking', 'requestHeaders', 'responseHeaders', 'extraHeaders', 'requestBody'].includes(x));
+            report('webRequest', `${name}: ${extra.join(',')} isn't supported in WebKit; listening without it`);
+            return add(fn, filter, kept.length ? kept : undefined);
+          }
+        } });
+        Object.defineProperty(ev, '__ashaWrapped', { value: true });
+      } catch (_) {}
+    }
   }
 
   // contextMenus is called menus in WebKit.

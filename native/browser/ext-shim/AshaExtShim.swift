@@ -23,7 +23,7 @@ import WebKit
 @MainActor
 final class AshaExtShim: NSObject, WKWebExtensionControllerDelegate {
     static let nativeAppID = "asha.ext-shim"
-    nonisolated static let patchVersion = "1"
+    nonisolated static let patchVersion = "2"
 
     let controller: WKWebExtensionController
 
@@ -521,13 +521,29 @@ final class AshaExtShim: NSObject, WKWebExtensionControllerDelegate {
         manifest["permissions"] = permissions
 
         if var background = manifest["background"] as? [String: Any] {
-            if let worker = background["service_worker"] as? String, worker != "asha-shim/worker.js" {
-                let path = worker.hasPrefix("/") ? worker : "/" + worker
-                let wrapper = background["type"] as? String == "module"
-                    ? "import \"/asha-shim/asha-shim.js\";\nimport \"\(path)\";\n"
-                    : "importScripts(\"/asha-shim/asha-shim.js\", \"\(path)\");\n"
-                try wrapper.write(to: shimFolder.appendingPathComponent("worker.js"), atomically: true, encoding: .utf8)
-                background["service_worker"] = "asha-shim/worker.js"
+            // Version 1 moved the worker into asha-shim/, which broke relative
+            // importScripts; put the extension's own worker back first.
+            if background["service_worker"] as? String == "asha-shim/worker.js",
+               let old = try? String(contentsOf: shimFolder.appendingPathComponent("worker.js"), encoding: .utf8),
+               let path = old.components(separatedBy: "\"").dropLast().last {
+                background["service_worker"] = String(path.drop { $0 == "/" })
+            }
+            if let worker = background["service_worker"] as? String {
+                // The shim goes at the top of the extension's own worker file, so the
+                // worker keeps its address and its relative imports still resolve.
+                let file = folder.appendingPathComponent(worker.hasPrefix("/") ? String(worker.dropFirst()) : worker)
+                if var code = try? String(contentsOf: file, encoding: .utf8), !code.contains("/asha-shim/asha-shim.js") {
+                    let line = background["type"] as? String == "module"
+                        ? "import \"/asha-shim/asha-shim.js\";\n"
+                        : "importScripts(\"/asha-shim/asha-shim.js\");\n"
+                    // After a "use strict" at the very start, so the worker stays strict.
+                    if let directive = code.range(of: "^\\s*(['\"])use strict\\1;?", options: .regularExpression) {
+                        code.insert(contentsOf: "\n" + line, at: directive.upperBound)
+                    } else {
+                        code = line + code
+                    }
+                    try code.write(to: file, atomically: true, encoding: .utf8)
+                }
             } else if var scripts = background["scripts"] as? [String], scripts.first != "asha-shim/asha-shim.js" {
                 scripts.insert("asha-shim/asha-shim.js", at: 0)
                 background["scripts"] = scripts
