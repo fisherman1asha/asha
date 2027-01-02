@@ -125,126 +125,130 @@
     };
   }
 
-  // WebKit's webRequest only watches requests: a listener that asks to block
-  // or to see headers is refused, and the extension's setup stops there. Such a
-  // listener is added again without those options, so it still sees requests
-  // (it can't block them), and Asha's log says so.
-  const webRequest = chrome.webRequest;
-  if (webRequest) {
-    for (const name of Object.keys(webRequest).concat(Object.getOwnPropertyNames(Object.getPrototypeOf(webRequest) || {}))) {
-      let ev;
-      try { ev = webRequest[name]; } catch (_) { continue; }
-      if (!ev || typeof ev.addListener !== 'function' || ev.__ashaWrapped) continue;
-      const add = ev.addListener.bind(ev);
-      try {
-        Object.defineProperty(ev, 'addListener', { configurable: true, value: (fn, filter, extra) => {
-          try { return add(fn, filter, extra); } catch (error) {
-            if (!Array.isArray(extra)) throw error;
-            const kept = extra.filter((x) => !['blocking', 'asyncBlocking', 'requestHeaders', 'responseHeaders', 'extraHeaders', 'requestBody'].includes(x));
-            report('webRequest', `${name}: ${extra.join(',')} isn't supported in WebKit; listening without it`);
-            return add(fn, filter, kept.length ? kept : undefined);
-          }
-        } });
-        Object.defineProperty(ev, '__ashaWrapped', { value: true });
-      } catch (_) {}
-    }
-  }
+  // WebKit gives extensions both chrome.* and browser.*, which can be
+  // different objects: everything below is done on both.
+  const roots = [chrome, browser].filter((r, i, a) => r && typeof r === 'object' && a.indexOf(r) === i);
+  const nsOf = (root, path) => path.split('.').reduce((o, k) => (o ? o[k] : undefined), root);
 
   // Single functions and constants WebKit lacks inside namespaces it has.
   const fill = (ns, name, made) => {
     if (!ns || name in ns) return;
     try { ns[name] = made; } catch (_) { try { Object.defineProperty(ns, name, { value: made, configurable: true }); } catch (_) {} }
   };
-  if (chrome.scripting) {
-    fill(chrome.scripting, 'ExecutionWorld', { ISOLATED: 'ISOLATED', MAIN: 'MAIN' });
-    fill(chrome.scripting, 'StyleOrigin', { AUTHOR: 'AUTHOR', USER: 'USER' });
-  }
-  for (const action of [chrome.action, chrome.browserAction]) {
-    if (!action) continue;
+  const badgeColors = new Map();
+  const setBadgeTextColor = value(({ color, tabId } = {}) => { badgeColors.set(tabId ?? -1, color); });
+  const getBadgeTextColor = value(({ tabId } = {}) => badgeColors.get(tabId ?? -1) ?? [255, 255, 255, 255]);
+  for (const root of roots) {
+    if (root.scripting) {
+      fill(root.scripting, 'ExecutionWorld', { ISOLATED: 'ISOLATED', MAIN: 'MAIN' });
+      fill(root.scripting, 'StyleOrigin', { AUTHOR: 'AUTHOR', USER: 'USER' });
+    }
     // Asha shows the badge text but not its colour, so the colour is only kept.
-    const colors = new Map();
-    fill(action, 'setBadgeTextColor', value(({ color, tabId } = {}) => { colors.set(tabId ?? -1, color); }));
-    fill(action, 'getBadgeTextColor', value(({ tabId } = {}) => colors.get(tabId ?? -1) ?? [255, 255, 255, 255]));
-  }
-  if (chrome.tabs) {
-    // Asha's tab answers this natively (AshaExtTab.detectWebpageLocale); older
-    // WebKit has no tabs.detectLanguage at all.
-    fill(chrome.tabs, 'TAB_ID_NONE', -1);
-  }
-  // WebKit's runtime.getURL('') gives nothing; Chrome gives the extension's root.
-  if (chrome.runtime && typeof chrome.runtime.getURL === 'function') {
-    const getURL = chrome.runtime.getURL.bind(chrome.runtime);
-    const root = () => (g.location && g.location.origin ? g.location.origin + '/' : '');
-    const fixed = (path) => { const url = getURL(path); return url || (root() + String(path || '').replace(/^\//, '')); };
-    try { Object.defineProperty(chrome.runtime, 'getURL', { configurable: true, value: fixed }); } catch (_) {}
-    if (browser && browser.runtime && browser.runtime !== chrome.runtime) { try { Object.defineProperty(browser.runtime, 'getURL', { configurable: true, value: fixed }); } catch (_) {} }
+    for (const action of [root.action, root.browserAction]) {
+      fill(action, 'setBadgeTextColor', setBadgeTextColor);
+      fill(action, 'getBadgeTextColor', getBadgeTextColor);
+    }
+    if (root.tabs) fill(root.tabs, 'TAB_ID_NONE', -1);
+    // WebKit's runtime.getURL('') gives nothing; Chrome gives the extension's root.
+    if (root.runtime && typeof root.runtime.getURL === 'function' && !root.runtime.getURL.__ashaFixed) {
+      const getURL = root.runtime.getURL.bind(root.runtime);
+      const fixed = (path) => getURL(path) || ((g.location && g.location.origin ? g.location.origin + '/' : '') + String(path || '').replace(/^\//, ''));
+      Object.defineProperty(fixed, '__ashaFixed', { value: true });
+      try { Object.defineProperty(root.runtime, 'getURL', { configurable: true, value: fixed }); } catch (_) {}
+    }
   }
 
-  // WebKit refuses a listener that a non-persistent background adds after its
-  // first run ("can only be registered during startup"); Chrome takes it. The
-  // shim keeps such listeners itself. The events they were for are remembered,
-  // and on every later start the shim registers one listener of its own for
-  // each of them right away, which hands the event to the late listeners.
+  // Every event of Chrome's API (from api/chrome-api.json). In a namespace
+  // WebKit has, an event WebKit lacks is added as one that never fires, so
+  // an extension that listens to it at startup keeps running.
+  const CHROME_EVENTS = {"action":["onClicked","onUserSettingsChanged"],"alarms":["onAlarm"],"bookmarks":["onChanged","onChildrenReordered","onCreated","onImportBegan","onImportEnded","onMoved","onRemoved"],"commands":["onCommand"],"contextMenus":["onClicked"],"cookies":["onChanged"],"debugger":["onDetach","onEvent"],"declarativeContent":["onPageChanged"],"declarativeNetRequest":["onRuleMatchedDebug"],"devtools.inspectedWindow":["onResourceAdded","onResourceContentCommitted"],"devtools.network":["onRequestFinished","onNavigated"],"devtools.performance":["onProfilingStarted","onProfilingStopped"],"downloads":["onChanged","onCreated","onErased","onDeterminingFilename"],"fontSettings":["onDefaultFixedFontSizeChanged","onDefaultFontSizeChanged","onMinimumFontSizeChanged","onFontChanged"],"gcm":["onMessage","onMessagesDeleted","onSendError"],"history":["onVisited","onVisitRemoved"],"identity":["onSignInChanged"],"idle":["onStateChanged"],"instanceID":["onTokenRefresh"],"management":["onDisabled","onUninstalled","onInstalled","onEnabled"],"notifications":["onButtonClicked","onClicked","onClosed","onPermissionLevelChanged"],"omnibox":["onInputEntered","onInputChanged","onInputStarted","onInputCancelled","onDeleteSuggestion"],"permissions":["onRemoved","onAdded"],"proxy":["onProxyError"],"readingList":["onEntryAdded","onEntryRemoved","onEntryUpdated"],"runtime":["onConnect","onConnectExternal","onConnectNative","onEnabled","onExtensionLoaded","onSuspend","onStartup","onInstalled","onSuspendCanceled","onMessage","onMessageExternal","onRestartRequired","onUpdateAvailable","onUserScriptConnect","onUserScriptMessage"],"sessions":["onChanged"],"sidePanel":["onClosed","onOpened"],"storage":["onChanged"],"system.display":["onDisplayChanged"],"system.storage":["onAttached","onDetached"],"tabCapture":["onStatusChanged"],"tabGroups":["onCreated","onMoved","onRemoved","onUpdated"],"tabs":["onHighlighted","onRemoved","onUpdated","onAttached","onMoved","onDetached","onCreated","onActivated","onReplaced","onZoomChange"],"tts":["onVoicesChanged"],"ttsEngine":["onInstallLanguageRequest","onLanguageStatusRequest","onPause","onResume","onSpeak","onSpeakWithAudioStream","onStop","onUninstallLanguageRequest"],"webNavigation":["onReferenceFragmentUpdated","onCompleted","onHistoryStateUpdated","onCreatedNavigationTarget","onTabReplaced","onBeforeNavigate","onCommitted","onDOMContentLoaded","onErrorOccurred"],"webRequest":["onActionIgnored","onBeforeRequest","onBeforeSendHeaders","onSendHeaders","onHeadersReceived","onAuthRequired","onResponseStarted","onBeforeRedirect","onCompleted","onErrorOccurred"],"windows":["onRemoved","onCreated","onFocusChanged","onBoundsChanged"]};
+  for (const root of roots) {
+    for (const [path, names] of Object.entries(CHROME_EVENTS)) {
+      const ns = nsOf(root, path);
+      if (!ns || typeof ns !== 'object') continue;
+      for (const name of names) fill(ns, name, quiet(path, name));
+    }
+  }
+
+  // Each event of WebKit's own gets a thin wrapper of Asha's in its namespace
+  // (WebKit may hand out a fresh event object on every read, so the wrapper
+  // replaces the property, not the object). The wrapper fixes two refusals:
+  //  - webRequest only watches: a listener that asks to block or to see
+  //    headers is added again without those options, so it still sees
+  //    requests (it can't block them);
+  //  - a listener that a non-persistent background adds after its first run
+  //    ("can only be registered during startup"), which Chrome takes, is kept
+  //    by Asha. Those events are remembered, and on every later start Asha
+  //    registers one listener of its own for each right away, which hands the
+  //    event to the late listeners.
   const LATE_KEY = '__ashaLateEvents';
   const late = new Map();
-  const lateEvent = (path) => {
-    if (late.has(path)) return late.get(path);
-    const set = new Set();
-    late.set(path, set);
-    return set;
-  };
-  const eventAt = (path) => path.split('.').reduce((o, k) => (o ? o[k] : undefined), chrome);
+  const lateSet = (path) => { if (!late.has(path)) late.set(path, new Set()); return late.get(path); };
+  const natives = new Map();
+  const hooked = new Set();
   const hookLate = (path) => {
-    const ev = eventAt(path);
-    const set = lateEvent(path);
-    if (!ev || ev.__ashaLate) return;
-    try {
-      ev.__ashaLateAdd.call(ev, (...args) => { let result; for (const fn of set) { const r = fn(...args); if (r !== undefined) result = r; } return result; });
-    } catch (_) {}
-    Object.defineProperty(ev, '__ashaLate', { value: true });
+    const ev = natives.get(path);
+    if (!ev || hooked.has(path)) return;
+    hooked.add(path);
+    const set = lateSet(path);
+    try { ev.addListener((...args) => { let result; for (const fn of [...set]) { const r = fn(...args); if (r !== undefined) result = r; } return result; }); } catch (_) {}
   };
-  const wrapLate = (path, ev) => {
-    if (!ev || typeof ev.addListener !== 'function' || ev.__ashaLateAdd) return;
-    const add = ev.addListener;
-    const remove = ev.removeListener;
-    try {
-      Object.defineProperty(ev, '__ashaLateAdd', { value: add });
-      Object.defineProperty(ev, 'addListener', { configurable: true, value(fn, ...rest) {
-        try { return add.call(this, fn, ...rest); } catch (error) {
-          if (!/during startup/.test(String(error && error.message))) throw error;
-          lateEvent(path).add(fn);
-          if (!ev.__ashaLate) {
-            report('late-listener', `${path} added after startup; kept by Asha, works from the next start`);
-            chrome.storage && chrome.storage.local && chrome.storage.local.get(LATE_KEY, (got) => {
-              const list = new Set((got && got[LATE_KEY]) || []);
-              if (!list.has(path)) { list.add(path); chrome.storage.local.set({ [LATE_KEY]: [...list] }); }
-            });
-          }
+  const UNSUPPORTED_EXTRA = ['blocking', 'asyncBlocking', 'requestHeaders', 'responseHeaders', 'extraHeaders', 'requestBody'];
+  const wrapEvent = (obj, nsName, name) => {
+    const path = `${nsName}.${name}`;
+    let ev;
+    try { ev = obj[name]; } catch (_) { return; }
+    if (!ev || typeof ev.addListener !== 'function' || ev.__ashaWrapper || ev.__asha) return;
+    if (!natives.has(path)) natives.set(path, ev);
+    const add = (fn, rest) => {
+      try { return ev.addListener(fn, ...rest); } catch (error) {
+        const message = String(error && error.message);
+        if (nsName === 'webRequest' && Array.isArray(rest[1]) && rest[1].some((x) => UNSUPPORTED_EXTRA.includes(x))) {
+          const kept = rest[1].filter((x) => !UNSUPPORTED_EXTRA.includes(x));
+          report('webRequest', `${name}: ${rest[1].join(',')} isn't supported in WebKit; listening without it`);
+          return add(fn, [rest[0]].concat(kept.length ? [kept] : []));
         }
-      } });
-      if (typeof remove === 'function') Object.defineProperty(ev, 'removeListener', { configurable: true, value(fn) { lateEvent(path).delete(fn); try { return remove.call(this, fn); } catch (_) {} } });
-    } catch (_) {}
+        if (!/during startup/.test(message)) throw error;
+        lateSet(path).add(fn);
+        if (!hooked.has(path)) {
+          report('late-listener', `${path} added after startup; kept by Asha, works from the next start`);
+          const store = chrome.storage && chrome.storage.local;
+          if (store) store.get(LATE_KEY, (got) => {
+            const list = new Set((got && got[LATE_KEY]) || []);
+            if (!list.has(path)) { list.add(path); store.set({ [LATE_KEY]: [...list] }); }
+          });
+        }
+      }
+    };
+    const wrapper = {
+      __ashaWrapper: true,
+      addListener(fn, ...rest) { return add(fn, rest); },
+      removeListener(fn) { lateSet(path).delete(fn); try { return ev.removeListener(fn); } catch (_) {} },
+      hasListener(fn) { if (lateSet(path).has(fn)) return true; try { return ev.hasListener(fn); } catch (_) { return false; } },
+      hasListeners() { if (lateSet(path).size) return true; try { return ev.hasListeners ? ev.hasListeners() : false; } catch (_) { return false; } },
+    };
+    try { Object.defineProperty(obj, name, { configurable: true, enumerable: true, value: wrapper }); } catch (_) {}
   };
+  const WRAPPED = ['tabs', 'windows', 'webNavigation', 'webRequest', 'runtime', 'storage', 'alarms', 'action', 'browserAction', 'contextMenus', 'menus', 'commands', 'cookies', 'permissions', 'declarativeNetRequest', 'notifications'];
+  for (const root of roots) {
+    for (const nsName of WRAPPED) {
+      let obj;
+      try { obj = root[nsName]; } catch (_) { continue; }
+      if (!obj || typeof obj !== 'object') continue;
+      const names = new Set(Object.keys(obj).concat(Object.getOwnPropertyNames(Object.getPrototypeOf(obj) || {})));
+      for (const name of names) if (/^on[A-Z]/.test(name)) wrapEvent(obj, nsName, name);
+    }
+  }
+
   // The shim runs in the background when it wasn't loaded by the script tag
   // that Asha puts in the extension's pages. WebKit runs a Manifest V3 worker
   // as a background page, so "is this a worker" isn't the test.
   const fromPageTag = !!(g.document && g.document.currentScript && g.document.currentScript.hasAttribute('data-asha-page'));
   if (!fromPageTag) {
-    for (const ns of ['tabs', 'windows', 'webNavigation', 'runtime', 'storage', 'alarms', 'action', 'browserAction', 'contextMenus', 'menus', 'commands', 'cookies', 'webRequest', 'permissions', 'scripting', 'declarativeNetRequest']) {
-      let obj;
-      try { obj = chrome[ns]; } catch (_) { continue; }
-      if (!obj) continue;
-      for (const name of Object.keys(obj).concat(Object.getOwnPropertyNames(Object.getPrototypeOf(obj) || {}))) {
-        if (!/^on[A-Z]/.test(name)) continue;
-        let ev;
-        try { ev = obj[name]; } catch (_) { continue; }
-        wrapLate(`${ns}.${name}`, ev);
-      }
-    }
-    // Registered synchronously, as WebKit requires. A worker can't read the
-    // remembered list in time (storage answers later), so the tab and
-    // navigation events that extensions most often add late are always
-    // covered; a background page also gets every event remembered before.
+    // Registered synchronously, as WebKit requires. Storage answers too late
+    // for this, so the tab and navigation events extensions most often add
+    // late are always covered, plus those remembered in localStorage where the
+    // background has it.
     const common = ['tabs.onUpdated', 'tabs.onRemoved', 'tabs.onActivated', 'tabs.onCreated', 'tabs.onReplaced',
       'windows.onFocusChanged', 'windows.onRemoved', 'webNavigation.onBeforeNavigate', 'webNavigation.onCommitted', 'webNavigation.onCompleted'];
     let remembered = [];
@@ -255,16 +259,6 @@
         try { g.localStorage.setItem(LATE_KEY, JSON.stringify((got && got[LATE_KEY]) || [])); } catch (_) {}
       });
     }
-  }
-
-  // Every event of Chrome's API (from api/chrome-api.json). In a namespace
-  // WebKit has, an event WebKit lacks is added as one that never fires, so
-  // an extension that listens to it at startup keeps running.
-  const CHROME_EVENTS = {"action":["onClicked","onUserSettingsChanged"],"alarms":["onAlarm"],"bookmarks":["onChanged","onChildrenReordered","onCreated","onImportBegan","onImportEnded","onMoved","onRemoved"],"commands":["onCommand"],"contextMenus":["onClicked"],"cookies":["onChanged"],"debugger":["onDetach","onEvent"],"declarativeContent":["onPageChanged"],"declarativeNetRequest":["onRuleMatchedDebug"],"devtools.inspectedWindow":["onResourceAdded","onResourceContentCommitted"],"devtools.network":["onRequestFinished","onNavigated"],"devtools.performance":["onProfilingStarted","onProfilingStopped"],"downloads":["onChanged","onCreated","onErased","onDeterminingFilename"],"fontSettings":["onDefaultFixedFontSizeChanged","onDefaultFontSizeChanged","onMinimumFontSizeChanged","onFontChanged"],"gcm":["onMessage","onMessagesDeleted","onSendError"],"history":["onVisited","onVisitRemoved"],"identity":["onSignInChanged"],"idle":["onStateChanged"],"instanceID":["onTokenRefresh"],"management":["onDisabled","onUninstalled","onInstalled","onEnabled"],"notifications":["onButtonClicked","onClicked","onClosed","onPermissionLevelChanged"],"omnibox":["onInputEntered","onInputChanged","onInputStarted","onInputCancelled","onDeleteSuggestion"],"permissions":["onRemoved","onAdded"],"proxy":["onProxyError"],"readingList":["onEntryAdded","onEntryRemoved","onEntryUpdated"],"runtime":["onConnect","onConnectExternal","onConnectNative","onEnabled","onExtensionLoaded","onSuspend","onStartup","onInstalled","onSuspendCanceled","onMessage","onMessageExternal","onRestartRequired","onUpdateAvailable","onUserScriptConnect","onUserScriptMessage"],"sessions":["onChanged"],"sidePanel":["onClosed","onOpened"],"storage":["onChanged"],"system.display":["onDisplayChanged"],"system.storage":["onAttached","onDetached"],"tabCapture":["onStatusChanged"],"tabGroups":["onCreated","onMoved","onRemoved","onUpdated"],"tabs":["onHighlighted","onRemoved","onUpdated","onAttached","onMoved","onDetached","onCreated","onActivated","onReplaced","onZoomChange"],"tts":["onVoicesChanged"],"ttsEngine":["onInstallLanguageRequest","onLanguageStatusRequest","onPause","onResume","onSpeak","onSpeakWithAudioStream","onStop","onUninstallLanguageRequest"],"webNavigation":["onReferenceFragmentUpdated","onCompleted","onHistoryStateUpdated","onCreatedNavigationTarget","onTabReplaced","onBeforeNavigate","onCommitted","onDOMContentLoaded","onErrorOccurred"],"webRequest":["onActionIgnored","onBeforeRequest","onBeforeSendHeaders","onSendHeaders","onHeadersReceived","onAuthRequired","onResponseStarted","onBeforeRedirect","onCompleted","onErrorOccurred"],"windows":["onRemoved","onCreated","onFocusChanged","onBoundsChanged"]};
-  for (const [path, names] of Object.entries(CHROME_EVENTS)) {
-    const ns = path.split('.').reduce((o, k) => (o ? o[k] : undefined), chrome);
-    if (!ns || typeof ns !== 'object') continue;
-    for (const name of names) fill(ns, name, quiet(path, name));
   }
 
   // contextMenus is called menus in WebKit.
