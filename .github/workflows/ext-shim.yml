@@ -40,6 +40,10 @@ jobs:
           # Also in the log, which can be read where artifacts can't.
           for f in out/COVERAGE.md out/REPORT.md out/surface-baseline.json out/surface-shim.json; do echo "===== $f"; cat "$f" 2>/dev/null; echo; done
           for f in out/stderr-*.log; do [ -s "$f" ] && { echo "===== $f"; tail -15 "$f"; }; done; true
+          # Where the test runner crashed: the first frames of each crash report.
+          for f in ~/Library/Logs/DiagnosticReports/runner*.ips; do [ -f "$f" ] || continue; echo "===== crash $f"
+            python3 -c 'import json,sys; t=open(sys.argv[1]).read().split("\n",1)[1]; d=json.loads(t); e=d.get("exception",{}); print(e.get("type"), e.get("signal"), d.get("termination",{}).get("indicator")); th=[x for x in d.get("threads",[]) if x.get("triggered")][0]; imgs=d.get("usedImages",[])
+          for fr in th["frames"][:14]: print("  ", imgs[fr["imageIndex"]].get("name","?") if fr.get("imageIndex") is not None and fr["imageIndex"]<len(imgs) else "?", fr.get("symbol","?"))' "$f" 2>&1 | head -18; done; true
       - name: Asha still builds with the shim
         if: always() && matrix.os == 'macos-26'
         run: |

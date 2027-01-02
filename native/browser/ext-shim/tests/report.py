@@ -23,6 +23,13 @@ NOT_API = {'app', 'csi', 'loadTimes', 'webstore', 'webview', 'send', 'dom', 'emb
            'scripts', 'version'}
 
 
+# Only names that are chrome.* namespaces in Chrome's reference count.
+try:
+    KNOWN = {n.split('.')[0] for n in json.load(open(os.path.join(os.path.dirname(__file__), '..', 'api', 'chrome-api.json')))}
+except Exception:
+    KNOWN = set()
+
+
 def load_jsonl(path):
     rows = {}
     if os.path.exists(path):
@@ -56,7 +63,7 @@ def scan(folder):
             except Exception:
                 continue
             for ns, member in CALL.findall(text):
-                if ns in NOT_API or len(ns) < 3:
+                if ns in NOT_API or len(ns) < 3 or (KNOWN and ns not in KNOWN):
                     continue
                 used[ns].add(member or '')
     try:

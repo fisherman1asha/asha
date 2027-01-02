@@ -387,12 +387,14 @@ func run() async {
             }
             let env = Env(mode: mode, controller: controller, context: context, shim: shim)
             if let context {
-                await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-                    context.loadBackgroundContent { error in
-                        if let error { record["background_error"] = error.localizedDescription }
-                        done.resume()
-                    }
+                // The background may never report back; don't wait more than 15 seconds.
+                var finished = false
+                context.loadBackgroundContent { error in
+                    finished = true
+                    if let error { record["background_error"] = error.localizedDescription }
                 }
+                for _ in 0..<60 where !finished { await env.sleep(0.25) }
+                if !finished { record["background_error"] = "background didn't start in 15 s" }
                 await env.sleep(4)
             }
             let (ok, detail) = await runTest(spec.key, env)

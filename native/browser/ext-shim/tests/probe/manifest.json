@@ -3,13 +3,72 @@
   "name": "Asha API probe",
   "version": "1.0",
   "description": "Lists which chrome.* APIs this WebKit has. Used only by the tests.",
-  "background": { "service_worker": "worker.js" },
-  "action": { "default_title": "Probe" },
-  "permissions": ["activeTab", "alarms", "bookmarks", "browsingData", "clipboardRead", "clipboardWrite", "contentSettings",
-    "contextMenus", "cookies", "debugger", "declarativeContent", "declarativeNetRequest", "declarativeNetRequestFeedback",
-    "desktopCapture", "downloads", "fontSettings", "gcm", "history", "identity", "idle", "management", "nativeMessaging",
-    "notifications", "offscreen", "pageCapture", "power", "privacy", "proxy", "readingList", "scripting", "search", "sessions",
-    "sidePanel", "storage", "system.cpu", "system.display", "system.memory", "system.storage", "tabCapture", "tabGroups",
-    "tabs", "topSites", "tts", "ttsEngine", "unlimitedStorage", "userScripts", "webNavigation", "webRequest", "menus"],
-  "host_permissions": ["<all_urls>"]
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "action": {
+    "default_title": "Probe"
+  },
+  "permissions": [
+    "activeTab",
+    "alarms",
+    "bookmarks",
+    "browsingData",
+    "clipboardRead",
+    "clipboardWrite",
+    "contentSettings",
+    "contextMenus",
+    "cookies",
+    "debugger",
+    "declarativeContent",
+    "declarativeNetRequest",
+    "declarativeNetRequestFeedback",
+    "desktopCapture",
+    "downloads",
+    "fontSettings",
+    "gcm",
+    "history",
+    "identity",
+    "idle",
+    "management",
+    "nativeMessaging",
+    "notifications",
+    "offscreen",
+    "pageCapture",
+    "power",
+    "privacy",
+    "proxy",
+    "readingList",
+    "scripting",
+    "search",
+    "sessions",
+    "sidePanel",
+    "storage",
+    "system.cpu",
+    "system.display",
+    "system.memory",
+    "system.storage",
+    "tabCapture",
+    "tabGroups",
+    "tabs",
+    "topSites",
+    "tts",
+    "ttsEngine",
+    "unlimitedStorage",
+    "userScripts",
+    "webNavigation",
+    "webRequest",
+    "menus"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "commands": {
+    "asha-probe": {
+      "suggested_key": {
+        "default": "Alt+Shift+9"
+      },
+      "description": "Probe command"
+    }
+  }
 }
