@@ -33,15 +33,16 @@ for mode in baseline shim; do
   : > "$OUT/results-$mode.jsonl"
   for key in $KEYS; do
     rm -f "$OUT/results-$mode-$key.jsonl"
-    if "$WORK/runner" "$mode" "$WORK/extensions" "$HERE/extensions.tsv" "$SHIM/js/asha-shim.js" "$HERE/probe" "$OUT" "$key" >>"$OUT/run-$mode.log" 2>"$OUT/stderr-$mode-$key.log"; then :; else
+    # No test may take more than 3 minutes; perl's alarm stops a stuck one.
+    if perl -e 'alarm 180; exec @ARGV' "$WORK/runner" "$mode" "$WORK/extensions" "$HERE/extensions.tsv" "$SHIM/js/asha-shim.js" "$HERE/probe" "$OUT" "$key" >>"$OUT/run-$mode.log" 2>"$OUT/stderr-$mode-$key.log"; then :; else
       code=$?
       why=$(grep -v '^\s*$' "$OUT/stderr-$mode-$key.log" | tail -1 | tr -d '"\\' | cut -c1-160)
       echo "$mode $key: CRASH exit $code $why" >>"$OUT/run-$mode.log"
       [ "$key" = probe ] || printf '{"key":"%s","mode":"%s","ok":false,"detail":"runner crashed (exit %s): %s"}\n' "$key" "$mode" "$code" "$why" >>"$OUT/results-$mode.jsonl"
     fi
     [ -f "$OUT/results-$mode-$key.jsonl" ] && cat "$OUT/results-$mode-$key.jsonl" >>"$OUT/results-$mode.jsonl"
+    tail -1 "$OUT/run-$mode.log"
   done
-  cat "$OUT/run-$mode.log"
 done
 
 python3 -I "$HERE/report.py" "$WORK/extensions" "$HERE/extensions.tsv" "$OUT" >/dev/null
