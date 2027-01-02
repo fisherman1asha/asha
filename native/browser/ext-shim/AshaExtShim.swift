@@ -24,7 +24,7 @@ import WebKit
 @MainActor
 final class AshaExtShim: NSObject, WKWebExtensionControllerDelegate {
     static let nativeAppID = "asha.ext-shim"
-    nonisolated static let patchVersion = "5"
+    nonisolated static let patchVersion = "6"
 
     let controller: WKWebExtensionController
 

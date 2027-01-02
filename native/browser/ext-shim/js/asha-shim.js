@@ -135,27 +135,36 @@
   // list a member that reads as undefined. When a member can't be set on the
   // object, it is kept here, and the namespace is later replaced by a proxy
   // that answers with it (installNamespaces, at the end of this section).
+  // WebKit can hand out a new namespace object on every read of
+  // chrome.tabs, so what was set on one object may be gone on the next read.
+  // Overrides are therefore kept by root and namespace name, and a member
+  // counts as set only when a fresh read from the root shows it.
   const overrides = new Map();
-  const setMember = (ns, name, made, proxyIfRefused = false) => {
-    try { ns[name] = made; } catch (_) {}
-    let ok = false;
-    try { ok = ns[name] === made; } catch (_) {}
-    if (!ok) { try { Object.defineProperty(ns, name, { value: made, configurable: true, enumerable: true, writable: true }); } catch (_) {} }
-    try { ok = ns[name] === made; } catch (_) {}
-    if (!ok && proxyIfRefused) {
-      if (!overrides.has(ns)) overrides.set(ns, new Map());
-      overrides.get(ns).set(name, made);
-    }
+  const overridesFor = (root, nsName) => {
+    if (!overrides.has(root)) overrides.set(root, new Map());
+    const byName = overrides.get(root);
+    if (!byName.has(nsName)) byName.set(nsName, new Map());
+    return byName.get(nsName);
   };
   // A proxy in front of a whole WebKit namespace broke Dark Reader and
-  // others on macOS 15.8, so only these namespaces get one, for what they lack.
-  const PROXY_OK = new Set(['webNavigation']);
-  const fill = (ns, name, made, nsName = '') => {
+  // others on macOS 15.8 when every namespace got one, so only these do:
+  // webNavigation and webRequest for what full uBlock Origin needs, tabs and
+  // windows so late listeners (Tampermonkey) reach Asha's wrapper, menus for
+  // the patterns WebKit refuses.
+  const PROXY_OK = new Set(['webNavigation', 'webRequest', 'tabs', 'windows', 'menus', 'contextMenus']);
+  const setMember = (ns, name, made, root = null, nsName = '') => {
+    const fresh = () => { try { return root && nsName ? nsOf(root, nsName) : ns; } catch (_) { return ns; } };
+    const holds = () => { try { const f = fresh(); return !!f && f[name] === made; } catch (_) { return false; } };
+    try { ns[name] = made; } catch (_) {}
+    if (!holds()) { try { Object.defineProperty(ns, name, { value: made, configurable: true, enumerable: true, writable: true }); } catch (_) {} }
+    if (!holds() && root && PROXY_OK.has(nsName)) overridesFor(root, nsName).set(name, made);
+  };
+  const fill = (ns, name, made, nsName = '', root = null) => {
     if (!ns) return;
     let current;
     try { current = ns[name]; } catch (_) {}
     if (current !== undefined && current !== null) return;
-    setMember(ns, name, made, PROXY_OK.has(nsName));
+    setMember(ns, name, made, root, nsName);
   };
   const badgeColors = new Map();
   const setBadgeTextColor = value(({ color, tabId } = {}) => { badgeColors.set(tabId ?? -1, color); });
@@ -188,7 +197,7 @@
     for (const [path, names] of Object.entries(CHROME_EVENTS)) {
       const ns = nsOf(root, path);
       if (!ns || typeof ns !== 'object') continue;
-      for (const name of names) fill(ns, name, quiet(path, name), path);
+      for (const name of names) fill(ns, name, quiet(path, name), path, root);
     }
   }
 
@@ -216,7 +225,7 @@
     try { ev.addListener((...args) => { let result; for (const fn of [...set]) { const r = fn(...args); if (r !== undefined) result = r; } return result; }); } catch (_) {}
   };
   const UNSUPPORTED_EXTRA = ['blocking', 'asyncBlocking', 'requestHeaders', 'responseHeaders', 'extraHeaders', 'requestBody'];
-  const wrapEvent = (obj, nsName, name) => {
+  const wrapEvent = (obj, nsName, name, root) => {
     const path = `${nsName}.${name}`;
     let ev;
     try { ev = obj[name]; } catch (_) { return; }
@@ -249,9 +258,8 @@
       hasListener(fn) { if (lateSet(path).has(fn)) return true; try { return ev.hasListener(fn); } catch (_) { return false; } },
       hasListeners() { if (lateSet(path).size) return true; try { return ev.hasListeners ? ev.hasListeners() : false; } catch (_) { return false; } },
     };
-    // Only where WebKit lets the wrapper in: putting a proxy in front of
-    // WebKit's own events broke Dark Reader and others on macOS 15.8.
-    setMember(obj, name, wrapper, false);
+    // A proxy goes in front only for the namespaces in PROXY_OK.
+    setMember(obj, name, wrapper, root, nsName);
   };
   const WRAPPED = ['tabs', 'windows', 'webNavigation', 'webRequest', 'runtime', 'storage', 'alarms', 'action', 'browserAction', 'contextMenus', 'menus', 'commands', 'cookies', 'permissions', 'declarativeNetRequest', 'notifications'];
   for (const root of roots) {
@@ -260,7 +268,37 @@
       try { obj = root[nsName]; } catch (_) { continue; }
       if (!obj || typeof obj !== 'object') continue;
       const names = new Set(Object.keys(obj).concat(Object.getOwnPropertyNames(Object.getPrototypeOf(obj) || {})));
-      for (const name of names) if (/^on[A-Z]/.test(name)) wrapEvent(obj, nsName, name);
+      for (const name of names) if (/^on[A-Z]/.test(name)) wrapEvent(obj, nsName, name, root);
+    }
+    // uBlock Origin calls this after changing its filters; with nothing to
+    // flush in WebKit it does nothing.
+    if (root.webRequest) fill(root.webRequest, 'handlerBehaviorChanged', value(() => {}), 'webRequest', root);
+    // Chrome skips context-menu patterns it can't use (uBlock Origin passes
+    // "abp:*" links); WebKit refuses the whole item, so those patterns go.
+    for (const nsName of ['menus', 'contextMenus']) {
+      const ns = root[nsName];
+      if (!ns || typeof ns.create !== 'function' || ns.create.__ashaMenus) continue;
+      const usable = (p) => p === '<all_urls>' || /^(\*|https?|wss?|ftp|file|data):\/\//.test(p);
+      const clean = (props) => {
+        if (!props || typeof props !== 'object') return props;
+        const out = Object.assign({}, props);
+        for (const key of ['targetUrlPatterns', 'documentUrlPatterns']) {
+          if (!Array.isArray(out[key])) continue;
+          const kept = out[key].filter(usable);
+          if (kept.length !== out[key].length) report('menus', `${key} ${out[key].filter((p) => !usable(p)).join(',')} isn't supported in WebKit; left out`);
+          // Nothing usable left: the item must still not show everywhere.
+          out[key] = kept.length ? kept : ['https://asha-never.invalid/*'];
+        }
+        return out;
+      };
+      // Called on WebKit's own object: its functions refuse a proxy as "this".
+      const originalCreate = ns.create;
+      const originalUpdate = ns.update;
+      const create = (props, ...rest) => originalCreate.call(ns, clean(props), ...rest);
+      const update = (id, props, ...rest) => originalUpdate.call(ns, id, clean(props), ...rest);
+      Object.defineProperty(create, '__ashaMenus', { value: true });
+      setMember(ns, 'create', create, root, nsName);
+      if (typeof ns.update === 'function') setMember(ns, 'update', update, root, nsName);
     }
   }
 
@@ -288,11 +326,9 @@
   // Namespaces whose members couldn't be set directly get a proxy in their
   // place on chrome/browser; if even that can't be set, chrome and browser
   // themselves are replaced by proxies.
-  const proxied = new Map();
-  const proxyFor = (ns) => {
-    if (proxied.has(ns)) return proxied.get(ns);
-    const extra = overrides.get(ns);
-    const made = new Proxy(ns, {
+  const proxyFor = (root, key, ns) => {
+    const extra = overridesFor(root, key);
+    return new Proxy(ns, {
       get(target, prop) {
         if (extra.has(prop)) return extra.get(prop);
         const v = Reflect.get(target, prop, target);
@@ -301,18 +337,18 @@
       has(target, prop) { return extra.has(prop) || Reflect.has(target, prop); },
       set(target, prop, v) { extra.set(prop, v); return true; },
     });
-    proxied.set(ns, made);
-    return made;
   };
   const installNamespaces = () => {
     let how = [];
     for (const root of roots) {
       const rootExtra = new Map();
-      for (const key of new Set(Object.keys(root).concat(Object.getOwnPropertyNames(Object.getPrototypeOf(root) || {})))) {
+      const byName = overrides.get(root) || new Map();
+      for (const [key, extra] of byName) {
+        if (!extra.size || key.includes('.')) continue;
         let ns;
         try { ns = root[key]; } catch (_) { continue; }
-        if (!ns || !overrides.has(ns)) continue;
-        const made = proxyFor(ns);
+        if (!ns) continue;
+        const made = proxyFor(root, key, ns);
         try { Object.defineProperty(root, key, { value: made, configurable: true, enumerable: true, writable: true }); } catch (_) {}
         let ok = false;
         try { ok = root[key] === made; } catch (_) {}
