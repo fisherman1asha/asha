@@ -225,9 +225,11 @@
       if (typeof remove === 'function') Object.defineProperty(ev, 'removeListener', { configurable: true, value(fn) { lateEvent(path).delete(fn); try { return remove.call(this, fn); } catch (_) {} } });
     } catch (_) {}
   };
-  const isServiceWorker = typeof g.ServiceWorkerGlobalScope === 'function' && g instanceof g.ServiceWorkerGlobalScope;
-  const isBackgroundPage = !isServiceWorker && g.document && chrome.extension && typeof chrome.extension.getBackgroundPage === 'function' && (() => { try { return chrome.extension.getBackgroundPage() === g; } catch (_) { return false; } })();
-  if (isServiceWorker || isBackgroundPage) {
+  // The shim runs in the background when it wasn't loaded by the script tag
+  // that Asha puts in the extension's pages. WebKit runs a Manifest V3 worker
+  // as a background page, so "is this a worker" isn't the test.
+  const fromPageTag = !!(g.document && g.document.currentScript && g.document.currentScript.hasAttribute('data-asha-page'));
+  if (!fromPageTag) {
     for (const ns of ['tabs', 'windows', 'webNavigation', 'runtime', 'storage', 'alarms', 'action', 'browserAction', 'contextMenus', 'menus', 'commands', 'cookies', 'webRequest', 'permissions', 'scripting', 'declarativeNetRequest']) {
       let obj;
       try { obj = chrome[ns]; } catch (_) { continue; }
@@ -253,6 +255,16 @@
         try { g.localStorage.setItem(LATE_KEY, JSON.stringify((got && got[LATE_KEY]) || [])); } catch (_) {}
       });
     }
+  }
+
+  // Every event of Chrome's API (from api/chrome-api.json). In a namespace
+  // WebKit has, an event WebKit lacks is added as one that never fires, so
+  // an extension that listens to it at startup keeps running.
+  const CHROME_EVENTS = {"action":["onClicked","onUserSettingsChanged"],"alarms":["onAlarm"],"bookmarks":["onChanged","onChildrenReordered","onCreated","onImportBegan","onImportEnded","onMoved","onRemoved"],"commands":["onCommand"],"contextMenus":["onClicked"],"cookies":["onChanged"],"debugger":["onDetach","onEvent"],"declarativeContent":["onPageChanged"],"declarativeNetRequest":["onRuleMatchedDebug"],"devtools.inspectedWindow":["onResourceAdded","onResourceContentCommitted"],"devtools.network":["onRequestFinished","onNavigated"],"devtools.performance":["onProfilingStarted","onProfilingStopped"],"downloads":["onChanged","onCreated","onErased","onDeterminingFilename"],"fontSettings":["onDefaultFixedFontSizeChanged","onDefaultFontSizeChanged","onMinimumFontSizeChanged","onFontChanged"],"gcm":["onMessage","onMessagesDeleted","onSendError"],"history":["onVisited","onVisitRemoved"],"identity":["onSignInChanged"],"idle":["onStateChanged"],"instanceID":["onTokenRefresh"],"management":["onDisabled","onUninstalled","onInstalled","onEnabled"],"notifications":["onButtonClicked","onClicked","onClosed","onPermissionLevelChanged"],"omnibox":["onInputEntered","onInputChanged","onInputStarted","onInputCancelled","onDeleteSuggestion"],"permissions":["onRemoved","onAdded"],"proxy":["onProxyError"],"readingList":["onEntryAdded","onEntryRemoved","onEntryUpdated"],"runtime":["onConnect","onConnectExternal","onConnectNative","onEnabled","onExtensionLoaded","onSuspend","onStartup","onInstalled","onSuspendCanceled","onMessage","onMessageExternal","onRestartRequired","onUpdateAvailable","onUserScriptConnect","onUserScriptMessage"],"sessions":["onChanged"],"sidePanel":["onClosed","onOpened"],"storage":["onChanged"],"system.display":["onDisplayChanged"],"system.storage":["onAttached","onDetached"],"tabCapture":["onStatusChanged"],"tabGroups":["onCreated","onMoved","onRemoved","onUpdated"],"tabs":["onHighlighted","onRemoved","onUpdated","onAttached","onMoved","onDetached","onCreated","onActivated","onReplaced","onZoomChange"],"tts":["onVoicesChanged"],"ttsEngine":["onInstallLanguageRequest","onLanguageStatusRequest","onPause","onResume","onSpeak","onSpeakWithAudioStream","onStop","onUninstallLanguageRequest"],"webNavigation":["onReferenceFragmentUpdated","onCompleted","onHistoryStateUpdated","onCreatedNavigationTarget","onTabReplaced","onBeforeNavigate","onCommitted","onDOMContentLoaded","onErrorOccurred"],"webRequest":["onActionIgnored","onBeforeRequest","onBeforeSendHeaders","onSendHeaders","onHeadersReceived","onAuthRequired","onResponseStarted","onBeforeRedirect","onCompleted","onErrorOccurred"],"windows":["onRemoved","onCreated","onFocusChanged","onBoundsChanged"]};
+  for (const [path, names] of Object.entries(CHROME_EVENTS)) {
+    const ns = path.split('.').reduce((o, k) => (o ? o[k] : undefined), chrome);
+    if (!ns || typeof ns !== 'object') continue;
+    for (const name of names) fill(ns, name, quiet(path, name));
   }
 
   // contextMenus is called menus in WebKit.

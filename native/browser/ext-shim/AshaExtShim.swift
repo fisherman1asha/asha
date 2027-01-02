@@ -24,7 +24,7 @@ import WebKit
 @MainActor
 final class AshaExtShim: NSObject, WKWebExtensionControllerDelegate {
     static let nativeAppID = "asha.ext-shim"
-    nonisolated static let patchVersion = "2"
+    nonisolated static let patchVersion = "3"
 
     let controller: WKWebExtensionController
 
@@ -555,10 +555,12 @@ final class AshaExtShim: NSObject, WKWebExtensionControllerDelegate {
         try out.write(to: manifestURL)
 
         // Every page of the extension: popup, options, offscreen, side panel, new tab.
-        let tag = "<script src=\"/asha-shim/asha-shim.js\"></script>"
+        let tag = "<script src=\"/asha-shim/asha-shim.js\" data-asha-page></script>"
+        let oldTag = "<script src=\"/asha-shim/asha-shim.js\"></script>"
         if let walker = fm.enumerator(at: folder, includingPropertiesForKeys: nil) {
             for case let file as URL in walker where ["html", "htm"].contains(file.pathExtension.lowercased()) {
                 guard var text = try? String(contentsOf: file, encoding: .utf8), !text.contains(tag) else { continue }
+                text = text.replacingOccurrences(of: oldTag, with: "")
                 if let head = text.range(of: "<head[^>]*>", options: [.regularExpression, .caseInsensitive]) {
                     text.insert(contentsOf: tag, at: head.upperBound)
                 } else if let html = text.range(of: "<html[^>]*>", options: [.regularExpression, .caseInsensitive]) {
