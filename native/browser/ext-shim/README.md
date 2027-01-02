@@ -24,6 +24,11 @@ leaves to the app or doesn't have at all. It never replaces an Apple function.
   and whether Asha has it (from Apple, from the shim, a stub, or missing).
 - [RESULTS.md](RESULTS.md): 20 popular extensions, tested on whether they do
   their job, not whether they load.
+- [AshaDevTools.swift](AshaDevTools.swift): Developer Tools for WebKit pages,
+  the Web Inspector opened inside Asha, with extensions' DevTools panels.
+  Opening it in the app uses WebKit's undocumented _WKInspector (there since
+  macOS 10.14.4); if a macOS release drops it, the menu falls back to the old
+  behaviour.
 
 ## Why not Chromium (CEF) tabs
 

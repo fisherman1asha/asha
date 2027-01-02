@@ -29,3 +29,9 @@ Each extension is downloaded from the Chrome Web Store during the test and must 
 | uBlock Origin (full, MV2) | broken | broken | stops at webNavigation.onCreatedNavigationTarget, which WebKit lacks |
 
 On macOS 15.8 the results are the same except Wappalyzer, which works only on 26.7.
+
+## Extension panels in Asha's DevTools
+
+Asha's View › Developer Tools (Option-Command-I) now opens WebKit's Web Inspector inside Asha for WebKit pages. Inspect Element (Option-Command-C) and JavaScript Console sit next to it; Blink pages keep Chromium's DevTools.
+
+With the shim, React Developer Tools adds its Components, Profiler and Suspense panels to that inspector (tested on macOS 26.7.3, Jan 2, 2027). Without the shim WebKit refuses them: React passes an empty icon, which Chrome accepts and WebKit doesn't, so the shim gives the panel the extension's own icon.
