@@ -131,9 +131,26 @@
   const nsOf = (root, path) => path.split('.').reduce((o, k) => (o ? o[k] : undefined), root);
 
   // Single functions and constants WebKit lacks inside namespaces it has.
+  // WebKit's namespace objects don't always take a new property, and some
+  // list a member that reads as undefined. When a member can't be set on the
+  // object, it is kept here, and the namespace is later replaced by a proxy
+  // that answers with it (installNamespaces, at the end of this section).
+  const overrides = new Map();
+  const setMember = (ns, name, made) => {
+    try { Object.defineProperty(ns, name, { value: made, configurable: true, enumerable: true, writable: true }); } catch (_) {}
+    let ok = false;
+    try { ok = ns[name] === made; } catch (_) {}
+    if (!ok) {
+      if (!overrides.has(ns)) overrides.set(ns, new Map());
+      overrides.get(ns).set(name, made);
+    }
+  };
   const fill = (ns, name, made) => {
-    if (!ns || name in ns) return;
-    try { ns[name] = made; } catch (_) { try { Object.defineProperty(ns, name, { value: made, configurable: true }); } catch (_) {} }
+    if (!ns) return;
+    let current;
+    try { current = ns[name]; } catch (_) {}
+    if (current !== undefined && current !== null) return;
+    setMember(ns, name, made);
   };
   const badgeColors = new Map();
   const setBadgeTextColor = value(({ color, tabId } = {}) => { badgeColors.set(tabId ?? -1, color); });
@@ -227,7 +244,7 @@
       hasListener(fn) { if (lateSet(path).has(fn)) return true; try { return ev.hasListener(fn); } catch (_) { return false; } },
       hasListeners() { if (lateSet(path).size) return true; try { return ev.hasListeners ? ev.hasListeners() : false; } catch (_) { return false; } },
     };
-    try { Object.defineProperty(obj, name, { configurable: true, enumerable: true, value: wrapper }); } catch (_) {}
+    setMember(obj, name, wrapper);
   };
   const WRAPPED = ['tabs', 'windows', 'webNavigation', 'webRequest', 'runtime', 'storage', 'alarms', 'action', 'browserAction', 'contextMenus', 'menus', 'commands', 'cookies', 'permissions', 'declarativeNetRequest', 'notifications'];
   for (const root of roots) {
@@ -260,6 +277,55 @@
       });
     }
   }
+
+  // Namespaces whose members couldn't be set directly get a proxy in their
+  // place on chrome/browser; if even that can't be set, chrome and browser
+  // themselves are replaced by proxies.
+  const proxied = new Map();
+  const proxyFor = (ns) => {
+    if (proxied.has(ns)) return proxied.get(ns);
+    const extra = overrides.get(ns);
+    const made = new Proxy(ns, {
+      get(target, prop) {
+        if (extra.has(prop)) return extra.get(prop);
+        const v = Reflect.get(target, prop, target);
+        return typeof v === 'function' && !v.__asha ? v.bind(target) : v;
+      },
+      has(target, prop) { return extra.has(prop) || Reflect.has(target, prop); },
+      set(target, prop, v) { extra.set(prop, v); return true; },
+    });
+    proxied.set(ns, made);
+    return made;
+  };
+  const installNamespaces = () => {
+    let how = [];
+    for (const root of roots) {
+      const rootExtra = new Map();
+      for (const key of new Set(Object.keys(root).concat(Object.getOwnPropertyNames(Object.getPrototypeOf(root) || {})))) {
+        let ns;
+        try { ns = root[key]; } catch (_) { continue; }
+        if (!ns || !overrides.has(ns)) continue;
+        const made = proxyFor(ns);
+        try { Object.defineProperty(root, key, { value: made, configurable: true, enumerable: true, writable: true }); } catch (_) {}
+        let ok = false;
+        try { ok = root[key] === made; } catch (_) {}
+        if (ok) how.push(key + ':namespace'); else rootExtra.set(key, made);
+      }
+      if (rootExtra.size) {
+        const rootProxy = new Proxy(root, {
+          get(target, prop) { if (rootExtra.has(prop)) return rootExtra.get(prop); return Reflect.get(target, prop, target); },
+          has(target, prop) { return rootExtra.has(prop) || Reflect.has(target, prop); },
+        });
+        for (const name of ['chrome', 'browser']) {
+          if (g[name] !== root) continue;
+          try { Object.defineProperty(g, name, { value: rootProxy, configurable: true, enumerable: true, writable: true }); } catch (_) { try { g[name] = rootProxy; } catch (_) {} }
+          how.push(name + (g[name] === rootProxy ? ':root' : ':FAILED') + '(' + [...rootExtra.keys()].join(',') + ')');
+        }
+      }
+    }
+    if (how.length) report('install', how.join(' '));
+  };
+  installNamespaces();
 
   // contextMenus is called menus in WebKit.
   if (!chrome.contextMenus && chrome.menus) { try { chrome.contextMenus = chrome.menus; } catch (_) {} }
