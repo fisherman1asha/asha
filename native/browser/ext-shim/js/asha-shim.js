@@ -136,11 +136,11 @@
   // object, it is kept here, and the namespace is later replaced by a proxy
   // that answers with it (installNamespaces, at the end of this section).
   const overrides = new Map();
-  const setMember = (ns, name, made) => {
+  const setMember = (ns, name, made, proxyIfRefused = true) => {
     try { Object.defineProperty(ns, name, { value: made, configurable: true, enumerable: true, writable: true }); } catch (_) {}
     let ok = false;
     try { ok = ns[name] === made; } catch (_) {}
-    if (!ok) {
+    if (!ok && proxyIfRefused) {
       if (!overrides.has(ns)) overrides.set(ns, new Map());
       overrides.get(ns).set(name, made);
     }
@@ -244,7 +244,9 @@
       hasListener(fn) { if (lateSet(path).has(fn)) return true; try { return ev.hasListener(fn); } catch (_) { return false; } },
       hasListeners() { if (lateSet(path).size) return true; try { return ev.hasListeners ? ev.hasListeners() : false; } catch (_) { return false; } },
     };
-    setMember(obj, name, wrapper);
+    // Only where WebKit lets the wrapper in: putting a proxy in front of
+    // WebKit's own events broke Dark Reader and others on macOS 15.8.
+    setMember(obj, name, wrapper, false);
   };
   const WRAPPED = ['tabs', 'windows', 'webNavigation', 'webRequest', 'runtime', 'storage', 'alarms', 'action', 'browserAction', 'contextMenus', 'menus', 'commands', 'cookies', 'permissions', 'declarativeNetRequest', 'notifications'];
   for (const root of roots) {
