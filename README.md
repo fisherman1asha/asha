@@ -6,7 +6,7 @@ A Mac browser with a pigeon living in it. Two engines (WebKit and Blink), a buil
 chat, a music player, and one folder for everything you customise. Works entirely from
 the keyboard. Free, with no accounts or subscriptions.
 
-**[Download Asha.dmg](https://github.com/fisherman1asha/asha/releases/latest/download/Asha.dmg)** · [website](https://fisherman1asha.github.io/asha/)
+**[Download Asha.dmg](https://github.com/fisherman1asha/asha/releases/latest/download/Asha.dmg)** · [website](https://fisherman1asha.github.io/asha/) · [Linux](#linux)
 
 ![Asha's start page: a pigeon made of the words “hello world”](shots/pigeon.webp)
 
@@ -85,8 +85,35 @@ native/browser/build.sh       # builds Asha Browser.app in the root of the repos
 
 You need the Xcode Command Line Tools.
 
+## Linux
+
+Asha also runs on Linux, on WebKitGTK, the Linux form of the same engine. It shares the Mac
+version's interface, pigeon, reader mode, blocking rules and page scripts, and keeps everything
+in the same `~/Asha` folder with the same `settings.json`, so the file works on both.
+
+Working on Linux: tabs in the sidebar, bookmarks, history and the last session, the pigeon on the
+first launch and on a new tab, reader mode, `F` labels, ad and tracker blocking with a switch for
+each site, tracking parameters cut from links, Global Privacy Control, eleven themes, `chrome.css`
+and page scripts that apply as soon as they are saved, find on page, downloads to
+`~/Asha/Downloads`, `Ctrl+K` for every command, developer tools and printing. Shortcuts use `Ctrl`
+where the Mac uses `⌘`.
+
+Not on Linux yet: the AI chat and its agent, the music player and lyrics, voice, Blink, Chrome and
+Firefox extensions, translation, passwords, spaces, picture in picture, more than one window and
+importing from other browsers.
+
+```bash
+sudo apt install libwebkitgtk-6.0-dev libgtk-4-dev   # Fedora: webkitgtk6.0-devel gtk4-devel
+native/linux/build.sh                                 # dist/asha_*.deb and dist/asha-*-linux-*.tar.gz
+sudo apt install ./dist/asha_0.2.0_amd64.deb          # or unpack the .tar.gz and run install.sh
+```
+
+You need [Rust](https://rustup.rs) and WebKitGTK 2.42 or newer (Ubuntu 24.04, Debian 13, Fedora 40
+and later). Video plays through GStreamer (`gstreamer1.0-plugins-good`, `gstreamer1.0-libav`).
+
 ## Third-party components
 
 - [Chromium Embedded Framework](https://bitbucket.org/chromiumembedded/cef), BSD licence.
 - [EasyList](https://easylist.to), blocking rules, GPLv3 / CC BY-SA 3.0.
 - [Mozilla Readability](https://github.com/mozilla/readability), reader mode, Apache 2.0.
+- [gtk-rs and webkit6-rs](https://gtk-rs.org), the Linux version's GTK and WebKitGTK bindings, MIT licence.

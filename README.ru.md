@@ -6,7 +6,7 @@
 музыкальным плеером и одной папкой для всего, что ты настраиваешь.
 Работает целиком без мышки. Бесплатно, без аккаунтов и подписок.
 
-**[Скачать Asha.dmg](https://github.com/fisherman1asha/asha/releases/latest/download/Asha.dmg)** · [сайт](https://fisherman1asha.github.io/asha/)
+**[Скачать Asha.dmg](https://github.com/fisherman1asha/asha/releases/latest/download/Asha.dmg)** · [сайт](https://fisherman1asha.github.io/asha/) · [Linux](#linux)
 
 ![Стартовая страница Asha: голубь из слов «hello world»](shots/pigeon.webp)
 
@@ -88,8 +88,35 @@ native/browser/build.sh       # собирает Asha Browser.app в корне 
 
 Нужны Xcode Command Line Tools.
 
+## Linux
+
+Asha работает и на Linux, на WebKitGTK — это тот же движок, только в версии для Linux. Интерфейс,
+голубь, режим чтения, правила блокировки и скрипты страниц общие с версией для Mac, а всё лежит в
+той же папке `~/Asha` с тем же `settings.json`, так что файл подходит обеим.
+
+На Linux уже есть: вкладки в боковой панели, закладки, история и прошлые вкладки, голубь при первом
+запуске и на новой вкладке, режим чтения, метки `F`, блокировка рекламы и трекеров с переключателем
+для каждого сайта, очистка ссылок от меток слежки, Global Privacy Control, одиннадцать тем,
+`chrome.css` и скрипты страниц, которые применяются сразу после сохранения, поиск на странице,
+загрузки в `~/Asha/Downloads`, `Ctrl+K` со всеми командами, инструменты разработчика и печать.
+Вместо `⌘` в сочетаниях `Ctrl`.
+
+Пока нет на Linux: ИИ-чат и его агент, музыкальный плеер и слова песен, голос, Blink, расширения
+Chrome и Firefox, перевод, пароли, пространства, картинка в картинке, несколько окон и перенос из
+других браузеров.
+
+```bash
+sudo apt install libwebkitgtk-6.0-dev libgtk-4-dev   # Fedora: webkitgtk6.0-devel gtk4-devel
+native/linux/build.sh                                 # dist/asha_*.deb и dist/asha-*-linux-*.tar.gz
+sudo apt install ./dist/asha_0.2.0_amd64.deb          # или распакуй .tar.gz и запусти install.sh
+```
+
+Нужны [Rust](https://rustup.rs) и WebKitGTK 2.42 или новее (Ubuntu 24.04, Debian 13, Fedora 40 и
+новее). Видео играет через GStreamer (`gstreamer1.0-plugins-good`, `gstreamer1.0-libav`).
+
 ## Сторонние компоненты
 
 - [Chromium Embedded Framework](https://bitbucket.org/chromiumembedded/cef) — BSD-лицензия.
 - [EasyList](https://easylist.to) — правила блокировки, GPLv3 / CC BY-SA 3.0.
 - [Mozilla Readability](https://github.com/mozilla/readability) — режим чтения, Apache 2.0.
+- [gtk-rs и webkit6-rs](https://gtk-rs.org), связка с GTK и WebKitGTK в версии для Linux, лицензия MIT.

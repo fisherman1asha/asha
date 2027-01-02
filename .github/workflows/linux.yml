@@ -1,0 +1,37 @@
+# Builds and checks Asha for Linux on every push and pull request, and keeps the
+# .deb and .tar.gz as downloadable results of the run. It publishes no release.
+name: Asha for Linux
+
+on:
+  push:
+    paths: ["native/**", ".github/workflows/linux.yml"]
+  pull_request:
+    paths: ["native/**", ".github/workflows/linux.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install WebKitGTK and GTK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkitgtk-6.0-dev libgtk-4-dev xvfb xdotool \
+            gstreamer1.0-plugins-good gstreamer1.0-libav
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            native/linux/target
+          key: linux-${{ hashFiles('native/linux/Cargo.lock') }}
+      - name: Test, build and pack
+        run: native/linux/build.sh --check
+      - name: Start it on a virtual screen
+        run: |
+          export HOME=$(mktemp -d)
+          xvfb-run -a -s "-screen 0 1280x820x24" sh -c 'native/linux/target/release/asha & PID=$!; sleep 15; kill -0 $PID && kill $PID'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asha-linux
+          path: dist/*

@@ -1,3 +1,5 @@
 native/browser/vendor/
 Asha Browser.app/
 .DS_Store
+native/linux/target/
+dist/
