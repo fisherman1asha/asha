@@ -11,7 +11,7 @@ WORK="${TMPDIR:-/tmp}/asha-ext-tests"
 mkdir -p "$WORK"
 
 xcrun swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos15.4" \
-  "$SHIM/AshaExtShim.swift" "$HERE/ExtTestRunner.swift" \
+  "$SHIM/AshaExtShim.swift" "$HERE/main.swift" \
   -framework AppKit -framework WebKit -framework AVFoundation \
   -o "$WORK/runner" 2>&1 | tee "$OUT/build.log" | grep -E "error|nearly matches" || true
 [ -x "$WORK/runner" ] || { echo "runner didn't build"; exit 1; }
@@ -30,4 +30,5 @@ for mode in baseline shim; do
 done
 
 python3 -I "$HERE/report.py" "$WORK/extensions" "$HERE/extensions.tsv" "$OUT" >/dev/null
+python3 -I "$SHIM/api/coverage.py" "$SHIM/api/chrome-api.json" "$OUT/surface-baseline.json" "$OUT/surface-shim.json" "$OUT/COVERAGE.md"
 echo "report: $OUT/REPORT.md"

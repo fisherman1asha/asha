@@ -28,19 +28,24 @@
   };
 
   // Works both ways Chrome does: a callback as the last argument, or a promise.
-  const call = (ns, method, prepare) => (...args) => {
+  // Every function and event the shim adds says what it is, so the probe in
+  // tests/ can count them honestly: 'shim' does the real thing through Asha,
+  // 'stub' answers without doing anything, 'unsupported' always fails.
+  const tag = (fn, kind) => { try { Object.defineProperty(fn, '__asha', { value: kind }); } catch (_) {} return fn; };
+  const call = (ns, method, prepare) => tag((...args) => {
     const callback = typeof args[args.length - 1] === 'function' ? args.pop() : null;
     const promise = Promise.resolve(prepare ? prepare(...args) : args).then((ready) => send(ns, method, ready));
     if (!callback) return promise;
     promise.then((result) => { setLastError(null); callback(result); },
                  (error) => { setLastError(error); try { callback(); } finally { setLastError(null); } });
-  };
-  const value = (result) => (...args) => {
+  }, 'shim');
+  const value = (result) => tag((...args) => {
     const callback = typeof args[args.length - 1] === 'function' ? args.pop() : null;
     const resolved = typeof result === 'function' ? result(...args) : result;
     if (callback) { setTimeout(() => callback(resolved), 0); return; }
     return Promise.resolve(resolved);
-  };
+  }, 'stub');
+  const unsupported = (fn) => tag(fn, 'unsupported');
 
   // Events, fired from Asha's native port.
   const listeners = new Map();
@@ -63,6 +68,7 @@
     if (!listeners.has(key)) listeners.set(key, new Set());
     const set = listeners.get(key);
     return {
+      __asha: native ? 'shim' : 'stub',
       addListener(fn) { set.add(fn); if (native) openPort(); },
       removeListener(fn) { set.delete(fn); },
       hasListener(fn) { return set.has(fn); },
@@ -125,7 +131,7 @@
     pause: value(undefined), resume: value(undefined), cancel: value(undefined),
     erase: value([]), removeFile: value(undefined), open: value(undefined), show: value(undefined),
     showDefaultFolder: value(undefined), acceptDanger: value(undefined),
-    getFileIcon: value(undefined), setShelfEnabled: () => {}, setUiOptions: value(undefined),
+    getFileIcon: value(undefined), setShelfEnabled: value(undefined), setUiOptions: value(undefined),
     onCreated: event('downloads', 'onCreated'),
     onChanged: event('downloads', 'onChanged'),
     onErased: quiet('downloads', 'onErased'),
@@ -167,7 +173,7 @@
     configureWorld: value(undefined),
     resetWorldConfiguration: value(undefined),
     getWorldConfigurations: value([]),
-    execute: () => Promise.reject(new Error('userScripts.execute isn\'t available in Asha.')),
+    execute: unsupported(() => Promise.reject(new Error('userScripts.execute isn\'t available in Asha.'))),
   }));
   if (chrome.runtime && !chrome.runtime.onUserScriptMessage) {
     try { chrome.runtime.onUserScriptMessage = quiet('runtime', 'onUserScriptMessage'); chrome.runtime.onUserScriptConnect = quiet('runtime', 'onUserScriptConnect'); } catch (_) {}
@@ -183,14 +189,14 @@
   }));
 
   define('tabCapture', () => ({
-    capture: (_options, callback) => { setLastError(new Error('Asha can\'t capture a tab\'s audio yet.')); if (callback) callback(null); setLastError(null); },
-    getMediaStreamId: call('tabCapture', 'getMediaStreamId'),
+    capture: unsupported((_options, callback) => { setLastError(new Error('Asha can\'t capture a tab\'s audio yet.')); if (callback) callback(null); setLastError(null); }),
+    getMediaStreamId: unsupported(call('tabCapture', 'getMediaStreamId')),
     getCapturedTabs: value([]),
     onStatusChanged: quiet('tabCapture', 'onStatusChanged'),
   }));
 
   define('idle', () => ({
-    queryState: value('active'), setDetectionInterval: () => {}, getAutoLockDelay: value(0),
+    queryState: value('active'), setDetectionInterval: value(undefined), getAutoLockDelay: value(0),
     onStateChanged: quiet('idle', 'onStateChanged'),
   }));
 
@@ -239,7 +245,7 @@
     return Object.fromEntries(['cookies', 'images', 'javascript', 'location', 'plugins', 'popups', 'notifications', 'microphone', 'camera', 'automaticDownloads', 'clipboard', 'sound'].map((k) => [k, one()]));
   });
   define('fontSettings', () => ({ getFontList: value([]), getFont: value({ fontId: '' }), setFont: value(undefined), clearFont: value(undefined), getDefaultFontSize: value({ pixelSize: 16 }), onFontChanged: quiet('fontSettings', 'onFontChanged') }));
-  define('power', () => ({ requestKeepAwake: () => {}, releaseKeepAwake: () => {} }));
+  define('power', () => ({ requestKeepAwake: value(undefined), releaseKeepAwake: value(undefined) }));
   define('browsingData', () => {
     const none = value(undefined);
     return { remove: none, removeCache: none, removeCookies: none, removeHistory: none, removeLocalStorage: none, removeDownloads: none, removeFormData: none, removePasswords: none, removeIndexedDB: none, removeServiceWorkers: none, removeCacheStorage: none, settings: value({ options: {}, dataToRemove: {}, dataRemovalPermitted: {} }) };
@@ -254,11 +260,11 @@
     return { PageStateMatcher, ShowAction, ShowPageAction, SetIcon, RequestContentScript, onPageChanged: rules };
   });
   define('identity', () => ({
-    getRedirectURL: (path = '') => `https://${chrome.runtime && chrome.runtime.id}.chromiumapp.org/${path}`,
+    getRedirectURL: tag((path = '') => `https://${chrome.runtime && chrome.runtime.id}.chromiumapp.org/${path}`, 'shim'),
     getProfileUserInfo: value({ email: '', id: '' }),
-    getAuthToken: (_d, callback) => { setLastError(new Error('Asha has no Google sign-in for extensions.')); if (callback) callback(); setLastError(null); },
+    getAuthToken: unsupported((_d, callback) => { setLastError(new Error('Asha has no Google sign-in for extensions.')); if (callback) callback(); setLastError(null); }),
     removeCachedAuthToken: value(undefined), clearAllCachedAuthTokens: value(undefined),
-    launchWebAuthFlow: () => Promise.reject(new Error('identity.launchWebAuthFlow isn\'t available in Asha yet.')),
+    launchWebAuthFlow: unsupported(() => Promise.reject(new Error('identity.launchWebAuthFlow isn\'t available in Asha yet.'))),
     onSignInChanged: quiet('identity', 'onSignInChanged'),
   }));
   define('gcm', () => ({ register: value(''), unregister: value(undefined), send: value(''), onMessage: quiet('gcm', 'onMessage'), onMessagesDeleted: quiet('gcm', 'onMessagesDeleted'), onSendError: quiet('gcm', 'onSendError') }));
@@ -271,9 +277,9 @@
   }));
   define('search', () => ({ query: value(({ text } = {}) => { if (chrome.tabs) chrome.tabs.create({ url: 'https://www.google.com/search?q=' + encodeURIComponent(text || '') }); }) }));
   define('readingList', () => ({ addEntry: value(undefined), query: value([]), removeEntry: value(undefined), updateEntry: value(undefined), onEntryAdded: quiet('readingList', 'onEntryAdded'), onEntryRemoved: quiet('readingList', 'onEntryRemoved'), onEntryUpdated: quiet('readingList', 'onEntryUpdated') }));
-  define('pageCapture', () => ({ saveAsMHTML: () => Promise.reject(new Error('pageCapture isn\'t available in Asha.')) }));
-  define('debugger', () => ({ attach: () => Promise.reject(new Error('debugger isn\'t available in Asha.')), detach: value(undefined), sendCommand: () => Promise.reject(new Error('debugger isn\'t available in Asha.')), getTargets: value([]), onEvent: quiet('debugger', 'onEvent'), onDetach: quiet('debugger', 'onDetach') }));
-  define('desktopCapture', () => ({ chooseDesktopMedia: (_s, _t, callback) => { if (typeof _t === 'function') _t(''); else if (callback) callback(''); return 0; }, cancelChooseDesktopMedia: () => {} }));
+  define('pageCapture', () => ({ saveAsMHTML: unsupported(() => Promise.reject(new Error('pageCapture isn\'t available in Asha.'))) }));
+  define('debugger', () => ({ attach: unsupported(() => Promise.reject(new Error('debugger isn\'t available in Asha.'))), detach: value(undefined), sendCommand: unsupported(() => Promise.reject(new Error('debugger isn\'t available in Asha.'))), getTargets: value([]), onEvent: quiet('debugger', 'onEvent'), onDetach: quiet('debugger', 'onDetach') }));
+  define('desktopCapture', () => ({ chooseDesktopMedia: unsupported((_s, _t, callback) => { if (typeof _t === 'function') _t(''); else if (callback) callback(''); return 0; }), cancelChooseDesktopMedia: value(undefined) }));
   define('ttsEngine', () => ({ onSpeak: quiet('ttsEngine', 'onSpeak'), onStop: quiet('ttsEngine', 'onStop'), onPause: quiet('ttsEngine', 'onPause'), onResume: quiet('ttsEngine', 'onResume') }));
 
   // storage.session for older WebKit: kept in memory while the background lives.

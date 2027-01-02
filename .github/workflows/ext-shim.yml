@@ -20,7 +20,7 @@ jobs:
       matrix:
         os: [macos-26]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Mac and Xcode
@@ -35,26 +35,16 @@ jobs:
         if: always()
         run: |
           sw_vers -productVersion > out/macos-version.txt
+          [ -f out/COVERAGE.md ] && cat out/COVERAGE.md >> "$GITHUB_STEP_SUMMARY" || true
           [ -f out/REPORT.md ] && cat out/REPORT.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Asha still builds with the shim
+        if: always()
+        run: |
+          native/browser/build.sh > out/asha-build.log 2>&1 || true
+          grep -E "error|nearly matches" out/asha-build.log | head -60 || true
+          test -x "Asha Browser.app/Contents/MacOS/AshaBrowser"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: extensions-${{ matrix.os }}
           path: out
-
-  asha-builds:
-    # The shim's Asha half compiles together with the rest of Asha (without CEF).
-    runs-on: macos-26
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-      - name: Xcode
-        run: |
-          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
-          sudo xcode-select -s "$latest"
-          xcodebuild -version
-      - name: Build Asha
-        run: |
-          native/browser/build.sh > build.log 2>&1 || true
-          grep -E "error|nearly matches|AshaExt" build.log | head -80 || true
-          test -x "Asha Browser.app/Contents/MacOS/AshaBrowser"

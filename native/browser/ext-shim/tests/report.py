@@ -108,7 +108,11 @@ for key, ext_id, name in specs:
         missing_count[n] += 1
     for item in absent_members:
         missing_count[item] += 1
-    added = [x for x in absent_ns if has(shimmed, x)] + [x for x in absent_members if has(shimmed, *x.split('.', 1))]
+    def kind(item):
+        ns, _, member = item.partition('.')
+        members = shimmed.get(ns, {})
+        return members.get(member, 'shim') if member and isinstance(members, dict) else 'shim'
+    added = [f'{x} ({kind(x)})' for x in absent_ns if has(shimmed, x)] + [f'{x} ({kind(x)})' for x in absent_members if has(shimmed, *x.split('.', 1))]
     lines.append(f"| {name} | {manifest.get('manifest_version', '?')} | {len(namespaces)} | {', '.join(present) or '-'} | "
                  f"{', '.join(absent_ns + absent_members) or '-'} | {', '.join(added) or '-'} |")
 
