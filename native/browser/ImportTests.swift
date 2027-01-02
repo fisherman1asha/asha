@@ -79,10 +79,11 @@ final class MemoryPasswords: AshaPasswordBackend {
             """)
 
         // Finding them.
-        let sources = AshaImporter.sources(home: home)
-        precondition(sources.map(\.name) == ["Helium", "Firefox — default-release", "Safari"], "sources: \(sources.map(\.name))")
+        let sources = AshaImporter.sources(home: home, hasChrome: false)
+        precondition(AshaImporter.sources(home: home, hasChrome: true).first?.name == "Chrome", "Chrome is always offered where it is installed")
+        precondition(sources.map(\.name) == ["Safari", "Firefox", "Helium"], "sources: \(sources.map(\.name))")
 
-        let chromium = try! AshaImporter.read(sources[0])
+        let chromium = try! AshaImporter.read(sources[2])
         precondition(chromium.bookmarks.map(\.title) == ["Asha", "Bandcamp", "Wiki", "Bad"])
         precondition(chromium.bookmarks.map { $0.folder ?? "-" } == ["Helium", "Music", "Helium", "Helium"], "bar and Other are the browser's own")
         precondition(abs(chromium.history[0].date.timeIntervalSince1970 - 1_750_000_000) < 1, "1601 microseconds")
@@ -93,7 +94,7 @@ final class MemoryPasswords: AshaPasswordBackend {
         precondition(fox.bookmarks.first { $0.title == "Music site" }?.folder == "Listening" && fox.bookmarks.first { $0.title == "Mozilla" }?.folder == "Firefox")
         precondition(fox.history.map(\.title) == ["Mozilla", "Music site"], "never-visited places skipped, newest first")
 
-        let apple = try! AshaImporter.read(sources[2])
+        let apple = try! AshaImporter.read(sources[0])
         precondition(apple.bookmarks.map(\.title) == ["Apple", "Radio"] && apple.bookmarks.map { $0.folder ?? "-" } == ["Safari", "Radio"], "reading list skipped")
         precondition(apple.history.count == 1 && abs(apple.history[0].date.timeIntervalSinceReferenceDate - 780_000_000) < 1, "latest visit, 2001 seconds")
 

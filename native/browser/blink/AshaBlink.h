@@ -35,6 +35,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)blinkViewDidChange:(AshaBlinkView *)view;
 // A link asked for a new tab or window.
 - (void)blinkView:(AshaBlinkView *)view openURL:(NSURL *)url inBackground:(BOOL)background;
+// The frame script told Asha something, from the page or a frame inside it.
+- (void)blinkView:(AshaBlinkView *)view pageSaid:(NSString *)message NS_SWIFT_NAME(blinkView(_:pageSaid:));
 @end
 
 @interface AshaBlinkView : NSView
@@ -42,6 +44,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (instancetype)initWithFrame:(NSRect)frameRect NS_UNAVAILABLE;
 - (nullable instancetype)initWithCoder:(NSCoder *)coder NS_UNAVAILABLE;
 
+// Runs at the start of every document, frames included. In it, tell(text) reaches -blinkView:pageSaid:.
+@property (class, nonatomic, copy, nullable) NSString *frameScript;
 @property (nonatomic, weak, nullable) id<AshaBlinkViewDelegate> delegate;
 @property (nonatomic, readonly, nullable) NSURL *currentURL;
 @property (nonatomic, readonly, copy) NSString *title;

@@ -56,7 +56,7 @@ struct AshaPairing: Codable, Equatable {
     }
 
     // The key is a secret: it stays in the keychain of each device.
-    private static let place: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "Asha sync", kSecAttrAccount as String: "pairing"]
+    private static let place: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Bundle.main.bundleIdentifier == "app.asha.browser.clean" ? "Asha Clean sync" : "Asha sync", kSecAttrAccount as String: "pairing"]
     static func saved() -> AshaPairing? {
         var query = place, result: CFTypeRef?
         query[kSecReturnData as String] = true
@@ -137,6 +137,31 @@ struct AshaPairPack: Codable, Equatable {
     var logins: [AshaPairLogin] = []
     // A line kept open for the chat; nothing else travels on it.
     var talk: AshaPairTalk?
+    // Songs, one piece at a time; nothing else travels with them.
+    var music: AshaPairMusic?
+}
+
+// The iPhone asks what music the Mac has, then for each song it lacks, piece by piece.
+struct AshaPairSong: Codable, Equatable {
+    var file: String
+    var size: Int
+    var title: String
+    var artist: String
+}
+
+struct AshaPairList: Codable, Equatable {
+    var id: String
+    var name: String
+    var files: [String]
+}
+
+struct AshaPairMusic: Codable, Equatable {
+    static let piece = 8 * 1_024 * 1_024
+    var songs: [AshaPairSong] = []
+    var lists: [AshaPairList] = []
+    var want: String?
+    var from = 0
+    var data: Data?
 }
 
 // The chat with the Mac's pigeon, both ways: the iPhone asks, the Mac sends each

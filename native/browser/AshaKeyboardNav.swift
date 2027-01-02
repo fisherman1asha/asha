@@ -95,6 +95,12 @@ enum AshaHints {
         if (el.focus) el.focus({ preventScroll: true });
         el.dispatchEvent(new MouseEvent("click", options));
       }
+      // The field may stand inside a component (Asha's own view, YouTube, Reddit): from outside only its shell shows.
+      const writing = e => {
+        let el = document.activeElement;
+        while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+        return [el, e.target, e.composedPath()[0]].some(x => editable(x) || x?.closest?.("[contenteditable]:not([contenteditable=false]), [role=textbox], [role=searchbox], [role=combobox]"));
+      };
       // By the key's place, so the Russian layout works the same.
       const letterOf = e => /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : "";
       addEventListener("keydown", e => {
@@ -119,7 +125,7 @@ enum AshaHints {
           else if (!left.length) hide();
           return;
         }
-        if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || editable(document.activeElement) || editable(e.target)) return;
+        if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || writing(e)) return;
         if (letterOf(e) === "f") {
           e.preventDefault(); e.stopImmediatePropagation();
           show(e.shiftKey);
@@ -354,7 +360,8 @@ final class AshaAddressSteps: NSView {
                 button.trailingAnchor.constraint(lessThanOrEqualTo: stack.trailingAnchor),
                 button.heightAnchor.constraint(equalToConstant: 19)
             ])
-            button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            // Above the stack's own wish to be narrow, or a short name is cut with room to spare.
+            button.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(490), for: .horizontal)
         }
     }
 }

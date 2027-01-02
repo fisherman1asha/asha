@@ -15,8 +15,9 @@ enum AshaPictureInPicture {
         set { UserDefaults.standard.set(newValue, forKey: buttonKey); NotificationCenter.default.post(name: changed, object: nil) }
     }
 
+    // Off until asked for: leaving a video for another tab mostly means wanting its sound alone.
     static var entersOnTabSwitch: Bool {
-        get { UserDefaults.standard.object(forKey: tabSwitchKey) as? Bool ?? true }
+        get { UserDefaults.standard.object(forKey: tabSwitchKey) as? Bool ?? false }
         set { UserDefaults.standard.set(newValue, forKey: tabSwitchKey) }
     }
 

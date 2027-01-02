@@ -103,6 +103,8 @@ final class AshaHistoryStore {
         NotificationCenter.default.post(name: Self.forgotten, object: self)
         entries = []
         didChange()
+        // A half-written text says where the person was, too.
+        MainActor.assumeIsolated { AshaCare.shared.forgetTexts() }
     }
 
     func search(_ query: String, limit: Int = 500) -> [AshaHistoryEntry] {

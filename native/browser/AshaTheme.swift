@@ -160,9 +160,9 @@ final class AshaThemeStore {
     // Following macOS: a light theme in Light mode, a dark one in Dark mode,
     // each the last of its kind the user chose.
     private static let followKey = "asha-theme-follows-macos", lightKey = "asha-theme-light", darkKey = "asha-theme-dark"
-    // Until the user picks a theme: Minimalist, or Graphite while macOS is dark.
+    // Until the user picks a theme: Minimalist, or Fisherman while macOS is dark.
     private static let unchosenKey = "asha-theme-unchosen"
-    private static var standard: AshaTheme { systemIsDark ? .graphite : .minimalist }
+    private static var standard: AshaTheme { systemIsDark ? .fisherman : .minimalist }
     var followsSystem: Bool { defaults.bool(forKey: Self.followKey) || defaults.bool(forKey: Self.unchosenKey) }
     func setFollowsSystem(_ on: Bool) {
         defaults.set(false, forKey: Self.unchosenKey)

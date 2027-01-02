@@ -114,6 +114,14 @@ final class AshaPairMac {
                 guard door === self.door else { return connection.cancel() }
                 return self.startTalk(connection, talk)
             }
+            if let music = pack.music {
+                guard door === self.door else { return connection.cancel() }
+                return self.sing(music) { answer in
+                    var pack = AshaPairPack()
+                    pack.music = answer
+                    AshaPairLine.send(pack, on: connection) { _ in DispatchQueue.main.asyncAfter(deadline: .now() + 5) { connection.cancel() } }
+                }
+            }
             self.answer(pack) { answer in
                 AshaPairLine.send(answer, on: connection) { sent in
                     if sent { self.finished(door) }
@@ -121,6 +129,29 @@ final class AshaPairMac {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 5) { connection.cancel() }
                 }
             }
+        }
+    }
+
+    // The list of songs, or a piece of the one asked for.
+    private func sing(_ ask: AshaPairMusic, done: @escaping (AshaPairMusic) -> Void) {
+        let library = AshaMusicLibrary.shared
+        Task {
+            let answer = await library.inBackground { () -> AshaPairMusic in
+                var answer = AshaPairMusic()
+                guard let file = ask.want else {
+                    answer.songs = library.tracks().map { AshaPairSong(file: $0.file, size: $0.size, title: $0.title, artist: $0.artist) }
+                    answer.lists = library.playlists().map { AshaPairList(id: $0.id, name: $0.name, files: $0.files) }
+                    return answer
+                }
+                answer.want = file
+                answer.from = ask.from
+                guard ask.from >= 0, let url = library.resolve(file), let handle = try? FileHandle(forReadingFrom: url) else { return answer }
+                defer { try? handle.close() }
+                try? handle.seek(toOffset: UInt64(ask.from))
+                answer.data = try? handle.read(upToCount: AshaPairMusic.piece) ?? Data()
+                return answer
+            }
+            await MainActor.run { done(answer) }
         }
     }
 

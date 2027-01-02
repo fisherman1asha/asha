@@ -62,7 +62,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.2</string>
+	<string>0.3.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
 	<key>NSAppleEventsUsageDescription</key>
@@ -78,7 +78,7 @@
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Asha turns what you say to the chat, and songs you ask it to write down, into text, on this Mac when it can.</string>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Asha filters the sound of its own pages for listening modes such as Muffled and Bass Boost. Nothing is recorded or saved.</string>
+	<string>Asha hears the music on its own pages, so words and pictures move to the beat and listening modes such as Bass Boost work. Nothing is recorded or saved.</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>13.0</string>
 	<key>NSAppTransportSecurity</key>

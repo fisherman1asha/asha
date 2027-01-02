@@ -114,7 +114,7 @@ struct AshaListening: Equatable {
 }
 
 enum AshaMusicCommand: Equatable {
-    case toggle, next, previous, skip(Double), seek(Double), volume(Double), mute, listening(AshaListening), autoMuffle(Bool), showSource, lyrics, chat, close
+    case toggle, next, previous, skip(Double), seek(Double), volume(Double), mute, listening(AshaListening), autoMuffle(Bool), showSource, lyrics, scene, chat, close
     // Another track playing at the same time: show it here, or play/pause it.
     case focus(String), toggleOther(String)
 }
@@ -264,12 +264,23 @@ final class AshaMusicPanel: NSView {
     private let heading = NSTextField(labelWithString: ashaText("Now Playing"))
     private let sourceButton = NSButton(title: "", target: nil, action: nil)
     private let lyricsButton: PanelButton
+    private let scenesButton: PanelButton
     private let chatButton: PanelButton
     private let closeButton: PanelButton
     private var lyricsShown = false
     // The chat's place is under the controls.
     var controlsBottom: NSLayoutYAxisAnchor { content.bottomAnchor }
     private var compact = false, coverHidden = false
+    // How tall the record stands over the chat; nil until the person drags the line between them.
+    static var chatStage: CGFloat? {
+        get { (UserDefaults.standard.object(forKey: "asha-chat-stage") as? NSNumber).map { CGFloat($0.doubleValue) } }
+        set { if let newValue { UserDefaults.standard.set(Double(newValue), forKey: "asha-chat-stage") } else { UserDefaults.standard.removeObject(forKey: "asha-chat-stage") } }
+    }
+    // The record's height that would bring the line to this place in the window.
+    func recordHeight(endingAt y: CGFloat) -> CGFloat {
+        let end = content.convert(content.bounds, to: nil).minY
+        return max(0, (stage.isHidden ? 0 : stage.frame.height) + end - 14 - y)
+    }
     private var stageHeight, coverWidth, coverHeight, vinylWidth, vinylHeight: NSLayoutConstraint!
     private var stageScale: CGFloat = 1
     private let stage = NSView()
@@ -299,10 +310,11 @@ final class AshaMusicPanel: NSView {
     private let othersList = NSStackView()
     private let empty = NSTextField(wrappingLabelWithString: ashaText("Play music or a video in any tab and it shows up here."))
     private var content: NSStackView!
-    private var artworkImage: NSImage?
+    private(set) var artworkImage: NSImage?
 
     override init(frame: NSRect) {
         lyricsButton = PanelButton("captions.bubble", size: 11, label: ashaText("Lyrics"))
+        scenesButton = PanelButton("sparkles", size: 11, label: ashaText("3D Scene"))
         chatButton = PanelButton("bubble.left.and.text.bubble.right", size: 11, label: ashaText("Chat in the Player"))
         closeButton = PanelButton("xmark", size: 10, label: ashaText("Hide Player"))
         previous = PanelButton("backward.end.fill", size: 14, label: ashaText("Previous Track"))
@@ -314,7 +326,7 @@ final class AshaMusicPanel: NSView {
         super.init(frame: frame)
         translatesAutoresizingMaskIntoConstraints = false
         for (button, action) in [(lyricsButton, #selector(showLyrics)), (chatButton, #selector(moveChat)), (closeButton, #selector(close)), (previous, #selector(goPrevious)), (back, #selector(goBack)), (playPause, #selector(toggle)),
-                                 (forward, #selector(goForward)), (next, #selector(goNext)), (speaker, #selector(mute))] as [(PanelButton, Selector)] {
+                                 (forward, #selector(goForward)), (next, #selector(goNext)), (speaker, #selector(mute)), (scenesButton, #selector(showScene))] as [(PanelButton, Selector)] {
             button.target = self; button.action = action
         }
         heading.font = .systemFont(ofSize: 13, weight: .semibold)
@@ -325,7 +337,7 @@ final class AshaMusicPanel: NSView {
         sourceButton.toolTip = ashaText("Go to the Tab")
         sourceButton.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let spacer = NSView(); spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let header = NSStackView(views: [heading, sourceButton, spacer, lyricsButton, chatButton, closeButton])
+        let header = NSStackView(views: [heading, sourceButton, spacer, scenesButton, lyricsButton, chatButton, closeButton])
         header.orientation = .horizontal
         header.spacing = 3
         heading.lineBreakMode = .byTruncatingTail
@@ -469,7 +481,7 @@ final class AshaMusicPanel: NSView {
         modeNote.textColor = palette.secondary
         empty.textColor = palette.secondary
         sourceButton.contentTintColor = palette.accent
-        for button in [previous, back, playPause, forward, next, speaker, closeButton, lyricsButton, chatButton] { button.contentTintColor = palette.text }
+        for button in [previous, back, playPause, forward, next, speaker, closeButton, lyricsButton, scenesButton, chatButton] { button.contentTintColor = palette.text }
         if lyricsShown { lyricsButton.contentTintColor = palette.accent }
         if compact { chatButton.contentTintColor = palette.accent }
         playPause.contentTintColor = palette.accent
@@ -481,7 +493,15 @@ final class AshaMusicPanel: NSView {
     // window it makes room altogether.
     func fit(width: CGFloat, chatBelow: Bool, height: CGFloat, chatAllowed: Bool) {
         chatButton.isHidden = !chatAllowed
-        let scale = (chatBelow ? 0.45 : 1) * min(width / Self.defaultWidth, 1.6), hides = chatBelow && height < 620
+        let most = min(width / Self.defaultWidth, 1.6)
+        var scale = (chatBelow ? 0.45 : 1) * most, hides = chatBelow && height < 620
+        if chatBelow, let wanted = Self.chatStage {
+            // The chat keeps room for a line and a few answers, however big the record was made.
+            let rest = content.frame.height - (stage.isHidden ? 0 : stage.frame.height)
+            scale = min(wanted, height - rest - 230, 196 * most) / 196
+            hides = scale < 0.2
+            scale = max(scale, 0.2)
+        }
         if scale != stageScale {
             stageScale = scale
             stageHeight.constant = (196 * scale).rounded()
@@ -492,6 +512,7 @@ final class AshaMusicPanel: NSView {
         guard chatBelow != compact || hides != coverHidden else { return }
         compact = chatBelow
         coverHidden = hides
+        if empty.isHidden { stage.isHidden = hides }
         chatButton.setSymbol("bubble.left.and.text.bubble.right", label: chatBelow ? ashaText("Move Chat to the Sidebar") : ashaText("Chat in the Player"))
         apply(AshaThemeStore.shared.selected.palette)
     }
@@ -676,6 +697,8 @@ final class AshaMusicPanel: NSView {
     @objc private func muffleChanged() { onCommand?(.autoMuffle(muffleSwitch.state == .on)) }
     @objc private func showSource() { onCommand?(.showSource) }
     @objc private func close() { onCommand?(.close) }
+    @objc private func showScene() { onCommand?(.scene) }
+
     @objc private func showLyrics() { onCommand?(.lyrics) }
     @objc private func moveChat() { onCommand?(.chat) }
 }
@@ -700,6 +723,8 @@ final class AshaArtworkLoader {
     }()
 
     static func candidates(for address: String) -> [URL] {
+        // Covers of the music kept on this Mac.
+        if let url = URL(string: address), url.isFileURL, url.path.contains("/Music/.Covers/") { return [url] }
         guard let url = URL(string: address), ["http", "https"].contains(url.scheme ?? "") else { return [] }
         if url.host?.hasSuffix("ytimg.com") == true {
             let parts = url.path.split(separator: "/")
@@ -728,7 +753,7 @@ final class AshaArtworkLoader {
             guard !queue.isEmpty else { DispatchQueue.main.async { completion(nil) }; return }
             let url = queue.removeFirst()
             session.dataTask(with: url) { [weak self] data, response, _ in
-                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                let status = url.isFileURL ? 200 : (response as? HTTPURLResponse)?.statusCode ?? 0
                 guard (200..<300).contains(status), let data, data.count < 15_000_000, let image = NSImage(data: data),
                       image.size.width > 130, let square = Self.square(image) else { attempt(); return }
                 self?.cache.setObject(square, forKey: address as NSString)

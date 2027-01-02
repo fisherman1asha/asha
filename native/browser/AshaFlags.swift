@@ -47,6 +47,10 @@ final class AshaFlags {
     static let pigeon = "asha.pigeon"
     static let bedtime = "asha.bedtime"
     static let readerCheck = "asha.reader-check"
+    static let honestPages = "asha.honest-pages"
+    static let savedText = "asha.saved-text"
+    static let noNagging = "asha.no-nagging"
+    static let updates = "asha.updates"
     // Everyday choices kept in Settings › General rather than on this page.
     static let inSettings: Set<String> = [hideWindowButtons, addressInSidebar]
 
@@ -92,10 +96,22 @@ final class AshaFlags {
                      category: ashaText("Compatibility"), group: .asha, defaultValue: true, feature: nil),
             AshaFlag(key: Self.hideWindowButtons, name: ashaText("Window Buttons on Hover"),
                      details: ashaText("Close, minimize and full screen stay hidden until the pointer is over their corner."),
-                     category: ashaText("Interface"), group: .asha, defaultValue: true, feature: nil),
+                     category: ashaText("Interface"), group: .asha, defaultValue: false, feature: nil),
             AshaFlag(key: Self.addressInSidebar, name: ashaText("Address in the Sidebar"),
                      details: ashaText("The address shows at the top of the sidebar as steps, one per line, and each step opens its level. Command-L brings back the address field for typing."),
                      category: ashaText("Interface"), group: .asha, defaultValue: true, feature: nil),
+            AshaFlag(key: Self.honestPages, name: ashaText("Honest Pages"),
+                     details: ashaText("Unticks “send me ads” boxes ticked for you, quiets “14 people are looking”, makes a pale “No” readable, and offers a reminder when you start a free trial. Takes effect on the next page."),
+                     category: ashaText("Interface"), group: .asha, defaultValue: true, feature: nil),
+            AshaFlag(key: Self.noNagging, name: ashaText("No Windows Nobody Asked For"),
+                     details: ashaText("Cookie banners get a “no”, and newsletters, “open in the app”, “sign in with Google” and “allow notifications” go away by themselves. What you open yourself stays. If a site needs one of them, turn protection off for it with the shield."),
+                     category: ashaText("Interface"), group: .asha, defaultValue: true, feature: nil),
+            AshaFlag(key: Self.savedText, name: ashaText("Keep Text a Page Loses"),
+                     details: ashaText("A long text you typed is kept on this Mac for two days, so it can come back after a reload. Passwords, cards and private windows are never kept. Takes effect on the next page."),
+                     category: ashaText("Typing"), group: .asha, defaultValue: true, feature: nil),
+            AshaFlag(key: Self.updates, name: ashaText("Look for New Versions"),
+                     details: ashaText("Once a day Asha looks at its own site for a newer Asha. Nothing about you is sent, and nothing is installed until you say so."),
+                     category: ashaText("Updates"), group: .asha, defaultValue: true, feature: nil),
             AshaFlag(key: Self.pigeon, name: ashaText("Pigeon AI"),
                      details: ashaText("A pigeon answers in the chat and shows up when a page doesn't open. Off brings back the plain chat."),
                      category: ashaText("Interface"), group: .asha, defaultValue: true, feature: nil),

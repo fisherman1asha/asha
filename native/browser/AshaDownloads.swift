@@ -126,6 +126,7 @@ final class AshaDownloads: NSObject, WKDownloadDelegate {
         item.received = max(item.received, item.total)
         if let destination = item.destination {
             Self.markDownloaded(destination, source: item.source, page: item.page)
+            AshaMusicLibrary.shared.welcome(destination)
             // The Dock's Downloads stack bounces, as for Safari.
             DistributedNotificationCenter.default().post(name: Notification.Name("com.apple.DownloadFileFinished"), object: destination.path)
         }

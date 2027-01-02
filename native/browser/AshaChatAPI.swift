@@ -54,7 +54,8 @@ enum AshaAPIProvider: String, CaseIterable {
 }
 
 enum AshaAPIKeychain {
-    private static let service = "app.asha.browser.chat-api"
+    // Asha Clean, for filming, has keys of its own.
+    private static let service = Bundle.main.bundleIdentifier == "app.asha.browser.clean" ? "app.asha.browser.clean.chat-api" : "app.asha.browser.chat-api"
 
     static func read(_ account: String) -> String? {
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,

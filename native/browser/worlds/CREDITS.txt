@@ -1,0 +1,5 @@
+Car Concept, (c) 2024 Darmstadt Graphics Group GmbH, model and textures by Eric Chadwick,
+from a public domain model by Unity Fan. Creative Commons Attribution 4.0 International,
+https://creativecommons.org/licenses/by/4.0/
+https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept
+Changed for Asha: interior and logos removed, simplified, given other paint.

@@ -58,7 +58,11 @@ struct AshaKeychainPasswords: AshaPasswordBackend {
         return query
     }
 
+    // Asha Clean, for filming, shares this keychain: it neither sees nor touches anything here.
+    private var isShut: Bool { Bundle.main.bundleIdentifier == "app.asha.browser.clean" }
+
     func logins() -> [AshaSavedLogin] {
+        guard !isShut else { return [] }
         var items: [[String: Any]] = []
         for marker in Self.markers {
             let search: [String: Any] = [
@@ -99,6 +103,7 @@ struct AshaKeychainPasswords: AshaPasswordBackend {
     }
 
     func password(for login: AshaSavedLogin) -> String? {
+        guard !isShut else { return nil }
         for marker in Self.markers {
             var search = query(login, marker: marker)
             search[kSecReturnData as String] = true
@@ -110,6 +115,7 @@ struct AshaKeychainPasswords: AshaPasswordBackend {
     }
 
     func save(_ login: AshaSavedLogin, password: String) -> Bool {
+        guard !isShut else { return false }
         let data = Data(password.utf8)
         let existing = query(login)
         let updated = SecItemUpdate(existing as CFDictionary, [kSecValueData as String: data] as CFDictionary)
@@ -126,7 +132,8 @@ struct AshaKeychainPasswords: AshaPasswordBackend {
     }
 
     func remove(_ login: AshaSavedLogin) -> Bool {
-        Self.markers.allSatisfy { marker in
+        guard !isShut else { return false }
+        return Self.markers.allSatisfy { marker in
             let status = SecItemDelete(query(login, marker: marker) as CFDictionary)
             return status == errSecSuccess || status == errSecItemNotFound
         }
@@ -150,6 +157,8 @@ final class AshaPasswordStore {
         backend.logins().sorted { ($0.origin.host, $0.account) < ($1.origin.host, $1.account) }
     }
 
+    // Where the person has passwords: only the names of the sites.
+    var sites: Set<String> { Set(search("").map(\.origin.host)) }
     func logins(for origin: AshaPasswordOrigin) -> [AshaSavedLogin] {
         logins.filter { $0.origin == origin }
     }

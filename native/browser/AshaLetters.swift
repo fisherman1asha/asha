@@ -28,6 +28,9 @@ final class AshaLettersView: NSView, WKScriptMessageHandler, WKNavigationDelegat
 
     static var pageURL: URL? { Bundle.main.url(forResource: "letters", withExtension: "html", subdirectory: "pigeon") }
 
+    // How many tabs are open, for the pigeon's New Year address. The number and nothing else.
+    static var openTabs = 0
+
     var onMessage: ((String, Any) -> Void)?
     private let web: Page
     private let file: URL
@@ -62,6 +65,7 @@ final class AshaLettersView: NSView, WKScriptMessageHandler, WKNavigationDelegat
             web.leadingAnchor.constraint(equalTo: leadingAnchor), web.trailingAnchor.constraint(equalTo: trailingAnchor)
         ])
         if !web.takesTyping { NotificationCenter.default.addObserver(self, selector: #selector(reported), name: AshaReport.changed, object: nil) }
+        NotificationCenter.default.addObserver(self, selector: #selector(updated), name: AshaUpdate.changed, object: nil)
         load()
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -69,12 +73,14 @@ final class AshaLettersView: NSView, WKScriptMessageHandler, WKNavigationDelegat
     // The report came while the start page was open.
     @objc private func reported() { if window != nil { call("report", AshaReport.shared.page()) } }
 
+    @objc private func updated() { if window != nil { call("update", AshaUpdate.shared.forPage()) } }
+
     private func load() {
         loaded = false
         let controller = web.configuration.userContentController
         controller.removeAllUserScripts()
         controller.addUserScript(WKUserScript(source: "self.ASHA = \(Self.json(setup));", injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        web.loadFileURL(file, allowingReadAccessTo: file)
+        web.loadFileURL(file, allowingReadAccessTo: file.deletingLastPathComponent())
     }
 
     static func json(_ value: Any) -> String {
@@ -122,7 +128,8 @@ final class AshaLettersView: NSView, WKScriptMessageHandler, WKNavigationDelegat
     private static func homeSetup() -> [String: Any] {
         let palette = AshaThemeStore.shared.selected.palette
         return ["mode": "home", "language": AshaLanguage.current.rawValue, "name": userName, "sources": [String](),
-                "report": AshaReport.shared.page(), "bedtime": AshaFlags.shared.isEnabled(AshaFlags.bedtime),
+                "report": AshaReport.shared.page(), "update": AshaUpdate.shared.forPage(), "bedtime": AshaFlags.shared.isEnabled(AshaFlags.bedtime),
+                "tabs": openTabs,
                 "colors": ["bg": "transparent", "ink": css(palette.text), "dim": css(palette.secondary)]]
     }
 
@@ -137,7 +144,7 @@ final class AshaLettersView: NSView, WKScriptMessageHandler, WKNavigationDelegat
     static func homePage(isPrivate: Bool) -> AshaLettersView? {
         var setup = homeSetup()
         // A private window tells nothing about what the user follows.
-        if isPrivate { setup["report"] = ["kind": "hidden"] }
+        if isPrivate { setup["report"] = ["kind": "hidden"]; setup["tabs"] = 0 }
         if let home, home.window == nil {
             home.removeFromSuperview()
             home.dress(setup)
@@ -156,13 +163,15 @@ final class AshaWelcome {
     private var view: AshaLettersView?
     private var sources: [AshaImportSource] = []
     private var done: (() -> Void)?
+    // Nil: no pigeon on the start page. Empty: he is still getting up.
+    private var line: ((NSView) -> [String: Any]?)?
 
     var wasSeen: Bool { UserDefaults.standard.bool(forKey: Self.seenKey) }
     private static var systemIsRussian: Bool { AshaLanguage.systemLanguage?.hasPrefix("ru") == true }
 
     // False when there is nowhere to show it.
     @discardableResult
-    func show(over window: NSWindow?, done: @escaping () -> Void) -> Bool {
+    func show(over window: NSWindow?, line: ((NSView) -> [String: Any]?)? = nil, done: @escaping () -> Void) -> Bool {
         guard view == nil, let window, let content = window.contentView else { return view != nil }
         // He greets in English, or in Russian on a Russian Mac, whatever was chosen before:
         // the language is his first question.
@@ -179,6 +188,7 @@ final class AshaWelcome {
         ])
         view = made
         self.done = done
+        self.line = line
         made.focusPage()
         return true
     }
@@ -196,14 +206,15 @@ final class AshaWelcome {
             if let index = (value as? NSNumber)?.intValue { bringOver(index) }
         case "pigeon":
             AshaFlags.shared.set(AshaFlags.pigeon, to: (value as? NSNumber)?.boolValue ?? true)
-        case "finish": close()
+        case "finish": (value as? NSNumber)?.boolValue == true ? close() : land()
         default: break
         }
     }
 
     private func findBrowsers() {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let found = Array(AshaImporter.sources().prefix(8))
+            // The rare ones wait in File › Import: here a newcomer looks for a name they know.
+            let found = Array(AshaImporter.sources().filter { !["Helium", "Thorium", "Comet", "Chromium", "Waterfox", "Floorp"].contains($0.browser) }.prefix(8))
             DispatchQueue.main.async {
                 self?.sources = found
                 self?.view?.call("sources", found.map(\.name))
@@ -214,19 +225,38 @@ final class AshaWelcome {
     private func bringOver(_ index: Int) {
         guard sources.indices.contains(index) else { view?.call("imported", ["error": "empty"]); return }
         let source = sources[index]
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let read = Result { try AshaImporter.read(source) }
-            DispatchQueue.main.async {
-                switch read {
-                case let .success(batch):
-                    _ = AshaImporter.apply(batch)
-                    // What was there, so a second import doesn't claim the browser was empty.
-                    self?.view?.call("imported", ["bookmarks": batch.bookmarks.count, "history": batch.history.count])
-                case let .failure(error):
-                    self?.view?.call("imported", ["error": error as? AshaImportError == .noAccess ? "access" : "empty"])
-                }
+        AshaImportWindow.bring(source, over: view?.window) { [weak self] read in
+            switch read {
+            case let .success(batch):
+                _ = AshaImporter.apply(batch)
+                AshaImportWindow.openTabs?(batch.tabs, source.browser)
+                // What was there, so a second import doesn't claim the browser was empty.
+                self?.view?.call("imported", ["bookmarks": batch.bookmarks.count, "history": batch.history.count, "tabs": batch.tabs.count])
+            case let .failure(error):
+                self?.view?.call("imported", ["error": error as? AshaImportError == .noAccess ? "access" : "empty"])
             }
         }
+    }
+
+    // The bar he became slides to where the start page has its line, and only then does the
+    // black go: one thing moves, instead of one screen replacing another.
+    private func land() {
+        guard let view, let line, AshaLanguage.saved == AshaLanguage.current, let ready = done else { close(); return }
+        ready()
+        done = nil
+        var tries = 0
+        func look() {
+            guard self.view === view, let place = line(view) else { close(); return }
+            if place.isEmpty, tries < 30 {
+                tries += 1
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: look)
+                return
+            }
+            guard !place.isEmpty else { close(); return }
+            view.call("land", place)
+            DispatchQueue.main.asyncAfter(deadline: .now() + (NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.5)) { [weak self] in self?.close() }
+        }
+        look()
     }
 
     private func close() {

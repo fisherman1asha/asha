@@ -399,6 +399,7 @@ final class AshaAudioTap {
         inputLevel = max(peak, inputLevel * 0.95)
         blocks &+= 1
         AshaSongEar.shared.take(input, rate: processor?.rate ?? 48_000, from: .modes)
+        AshaSpectrum.shared.take(input, rate: processor?.rate ?? 48_000, modes: true)
         scratchLeft.withUnsafeMutableBufferPointer { l in
             scratchRight.withUnsafeMutableBufferPointer { r in
                 processor?.process(left: l.baseAddress!, right: r.baseAddress!, frames: frames)

@@ -39,9 +39,6 @@ final class Sink: NSObject, WKScriptMessageHandler {
         </body></html>
         """, baseURL: URL(string: "https://example.org/"))
         spin(0.8)
-        // A slower Mac (GitHub's, for one) can still be loading after 0.8 s.
-        let loadLimit = Date().addingTimeInterval(10)
-        while view.isLoading, Date() < loadLimit { spin(0.05) }
         func call(_ code: String, in target: WKContentWorld = world, _ arguments: [String: Any] = [:]) -> Any? {
             var output: Any?, done = false
             view.callAsyncJavaScript(code, arguments: arguments, in: nil, in: target) { result in
@@ -52,7 +49,7 @@ final class Sink: NSObject, WKScriptMessageHandler {
             return output
         }
         let start = call(script + "\nreturn globalThis.ashaTranslate.start();") as? [String: Any]
-        precondition(start?["lang"] as? String == "en" && (start?["sample"] as? String ?? "").contains("A heading"), "start() gave \(String(describing: start))")
+        precondition(start?["lang"] as? String == "en" && (start?["sample"] as? String ?? "").contains("A heading"))
         spin(1)
         let sent = sink.items
         func runsText(_ item: [String: Any]) -> String { (item["runs"] as? [[String: Any]] ?? []).compactMap { $0["t"] as? String }.joined() }

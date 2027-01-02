@@ -16,8 +16,15 @@ mkdir -p "$RESOURCES_DIR/reader"
 cp "$SCRIPT_DIR/reader/Readability.js" "$SCRIPT_DIR/reader/article.js" "$SCRIPT_DIR/reader/extract.js" "$RESOURCES_DIR/reader/"
 rm -rf "$RESOURCES_DIR/reader/ReaderBlocks.mlmodelc"
 cp -R "$SCRIPT_DIR/reader/ReaderBlocks.mlmodelc" "$RESOURCES_DIR/reader/"
+mkdir -p "$RESOURCES_DIR/music"
+cp "$SCRIPT_DIR/music/music.html" "$SCRIPT_DIR/music/music.js" "$SCRIPT_DIR/music/stage.html" "$RESOURCES_DIR/music/"
+mkdir -p "$RESOURCES_DIR/control"
+cp "$SCRIPT_DIR/control/engine.js" "$SCRIPT_DIR/control/ubivator.js" "$SCRIPT_DIR/control/card.js" "$SCRIPT_DIR/control/care.js" "$SCRIPT_DIR/control/view.js" "$SCRIPT_DIR/control/panel.html" "$RESOURCES_DIR/control/"
+rm -rf "$RESOURCES_DIR/worlds"
+cp -R "$SCRIPT_DIR/worlds" "$RESOURCES_DIR/worlds"
+rm -rf "$RESOURCES_DIR/worlds/source"
 mkdir -p "$RESOURCES_DIR/pigeon"
-cp "$SCRIPT_DIR/pigeon/letters.html" "$RESOURCES_DIR/pigeon/"
+cp "$SCRIPT_DIR/pigeon/letters.html" "$SCRIPT_DIR/pigeon/address.js" "$SCRIPT_DIR/pigeon/address.m4a" "$RESOURCES_DIR/pigeon/"
 mkdir -p "$RESOURCES_DIR/adblock"
 cp "$SCRIPT_DIR/adblock/rules.json.deflate" "$RESOURCES_DIR/adblock/"
 mkdir -p "$RESOURCES_DIR/chrome"
@@ -94,6 +101,7 @@ xcrun swiftc \
   "$SCRIPT_DIR/AshaPairMac.swift" \
   "$SCRIPT_DIR/AshaPageNews.swift" \
   "$SCRIPT_DIR/AshaReport.swift" \
+  "$SCRIPT_DIR/AshaUpdate.swift" \
   "$SCRIPT_DIR/AshaFastFullscreen.swift" \
   "$SCRIPT_DIR/AshaContentBlocker.swift" \
   "$SCRIPT_DIR/AshaSessionStore.swift" \
@@ -140,15 +148,26 @@ xcrun swiftc \
   "$SCRIPT_DIR/AshaKeyboardSounds.swift" \
   "$SCRIPT_DIR/AshaChromeImages.swift" \
   "$SCRIPT_DIR/AshaMusicScript.swift" \
+  "$SCRIPT_DIR/AshaMusicLibrary.swift" \
+  "$SCRIPT_DIR/AshaControl.swift" \
+  "$SCRIPT_DIR/AshaControlStore.swift" \
   "$SCRIPT_DIR/AshaMusicPanel.swift" \
+  "$SCRIPT_DIR/AshaMusicScene.swift" \
   "$SCRIPT_DIR/AshaLyrics.swift" \
+  "$SCRIPT_DIR/AshaStage.swift" \
+  "$SCRIPT_DIR/AshaVibeCut.swift" \
+  "$SCRIPT_DIR/AshaHello.swift" \
+  "$SCRIPT_DIR/AshaCare.swift" \
+  "$SCRIPT_DIR/AshaLookalike.swift" \
   "$SCRIPT_DIR/AshaMods.swift" \
   "$SCRIPT_DIR/AshaSongEar.swift" \
   "$SCRIPT_DIR/AshaAudioTap.swift" \
   "$SCRIPT_DIR/AshaImport.swift" \
+  "$SCRIPT_DIR/AshaChromeTabs.swift" \
   "$SCRIPT_DIR/AshaDownloads.swift" \
   "$SCRIPT_DIR/AshaMigration.swift" \
   "$SCRIPT_DIR/AshaReset.swift" \
+  "$SCRIPT_DIR/AshaClean.swift" \
   "$SCRIPT_DIR/AshaShortcuts.swift" \
   -O \
   -target arm64-apple-macos13.0 \

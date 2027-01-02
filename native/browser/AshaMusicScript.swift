@@ -150,6 +150,8 @@ enum AshaMusicScript {
         if (streams.has(src) || /\.m3u8(\?|$)/i.test(src)) return false;
         // Streams on iPhone reach Web Audio as silence: leave them as they are.
         if (src.startsWith('blob:')) return !window.__ashaStreamsSilentInWebAudio;
+        // A file's page is a stranger to its own sound: Web Audio would get silence.
+        if (src.startsWith('file:')) return false;
         if (src.startsWith('data:')) return true;
         try { if (new URL(src, location.href).origin === location.origin) return true; } catch (_) {}
         return !!m.crossOrigin;
@@ -246,7 +248,7 @@ enum AshaMusicScript {
           hasPrevious: !!handlers.previoustrack, video: m instanceof HTMLVideoElement && m.videoWidth > 0,
           effects: canProcess(m), mode,
           // A plain file's address, which the iPhone can play itself with effects.
-          source: /^https?:/.test(m.currentSrc || '') ? m.currentSrc : '',
+          source: /^(https?|file):/.test(m.currentSrc || '') ? m.currentSrc : '',
           ad: !!document.querySelector('.html5-video-player.ad-showing, .html5-video-player.ad-interrupting')
         });
       };

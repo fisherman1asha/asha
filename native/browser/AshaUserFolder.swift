@@ -9,6 +9,8 @@ enum AshaUserFolder {
     static var downloads: URL { sub("Downloads") }
     static var notes: URL { sub("Notes") }
     static var lyrics: URL { sub("Lyrics") }
+    // Pictures that change to the beat behind the words.
+    static var vibes: URL { sub("Vibes") }
 
     private static func sub(_ name: String) -> URL {
         let folder = url.appendingPathComponent(name, isDirectory: true)
@@ -109,7 +111,7 @@ enum AshaUserFolder {
 
     // Asha's own files share the folder; the chat never sees them.
     static let ashaOwn: Set<String> = ["agent-token", "blink", "chat", "history.json", "session.json", "bookmarks.json",
-                                        "passwords", "passwords.json", "shortcuts history", "chrome.css history", "extensions"]
+                                        "passwords", "passwords.json", "shortcuts history", "chrome.css history", "extensions", "unsent texts.json"]
     static func isInternal(_ url: URL) -> Bool {
         let base = Self.url.standardizedFileURL.resolvingSymlinksInPath().pathComponents
         let parts = url.pathComponents

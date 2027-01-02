@@ -37,7 +37,8 @@ struct AshaImportBatch {
     var bookmarks: [AshaImportedBookmark] = []
     var history: [AshaImportedVisit] = []
     var logins: [AshaImportedLogin] = []
-    var isEmpty: Bool { bookmarks.isEmpty && history.isEmpty && logins.isEmpty }
+    var tabs: [AshaChromeTabs.Tab] = []
+    var isEmpty: Bool { bookmarks.isEmpty && history.isEmpty && logins.isEmpty && tabs.isEmpty }
 }
 
 struct AshaImportSource: Equatable {
@@ -56,61 +57,66 @@ enum AshaImportError: Error, Equatable {
 enum AshaImporter {
     // MARK: Finding browsers
 
-    static func sources(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> [AshaImportSource] {
+    // Only what is installed is looked at here, not what is inside: macOS asks the person each time
+    // one app opens another's folder, and it should ask once, about the browser they chose.
+    static func sources(home: URL = FileManager.default.homeDirectoryForCurrentUser,
+                        hasChrome: Bool = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") != nil) -> [AshaImportSource] {
         let support = home.appendingPathComponent("Library/Application Support")
         let manager = FileManager.default
         var found: [AshaImportSource] = []
-        let chromium: [(String, String)] = [
-            ("Chrome", "Google/Chrome"), ("Brave", "BraveSoftware/Brave-Browser"), ("Edge", "Microsoft Edge"),
-            ("Arc", "Arc/User Data"), ("Vivaldi", "Vivaldi"), ("Yandex Browser", "Yandex/YandexBrowser"), ("Chromium", "Chromium"), ("Opera", "com.operasoftware.Opera"),
-            ("Helium", "net.imput.helium"), ("Thorium", "Thorium"), ("Comet", "Comet")
-        ]
-        for (browser, path) in chromium {
-            let root = support.appendingPathComponent(path)
-            let profiles = ((try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []) + [root]
-            for profile in profiles.sorted(by: { $0.lastPathComponent < $1.lastPathComponent })
-            where manager.fileExists(atPath: profile.appendingPathComponent("Bookmarks").path) || manager.fileExists(atPath: profile.appendingPathComponent("History").path) {
-                let profileName = profile == root ? nil : profile.lastPathComponent
-                let name = profileName == nil || profileName == "Default" ? browser : "\(browser) — \(profileName!)"
-                found.append(AshaImportSource(kind: .chromium, name: name, browser: browser, folder: profile))
+        func add(_ kind: AshaImportSource.Kind, _ list: [(String, String)]) {
+            for (browser, path) in list {
+                let root = support.appendingPathComponent(path)
+                guard manager.fileExists(atPath: root.path) || browser == "Chrome" && hasChrome else { continue }
+                found.append(AshaImportSource(kind: kind, name: browser, browser: browser, folder: root))
             }
         }
-        for (browser, path) in [("Firefox", "Firefox/Profiles"), ("Zen", "zen/Profiles"), ("LibreWolf", "librewolf/Profiles"), ("Floorp", "Floorp/Profiles"), ("Waterfox", "Waterfox/Profiles")] {
-            let root = support.appendingPathComponent(path)
-            // macOS may not let Asha look inside another app's folder until
-            // asked; then the browser is still listed, and reading asks.
-            guard let profiles = try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else {
-                if manager.fileExists(atPath: root.deletingLastPathComponent().path) {
-                    found.append(AshaImportSource(kind: .firefox, name: browser, browser: browser, folder: root))
-                }
-                continue
-            }
-            for profile in profiles.sorted(by: { $0.lastPathComponent < $1.lastPathComponent })
-            where manager.fileExists(atPath: profile.appendingPathComponent("places.sqlite").path) {
-                let label = profile.lastPathComponent.split(separator: ".", maxSplits: 1).last.map(String.init) ?? profile.lastPathComponent
-                found.append(AshaImportSource(kind: .firefox, name: "\(browser) — \(label)", browser: browser, folder: profile))
-            }
-        }
+        add(.chromium, [("Chrome", "Google/Chrome")])
         let safari = home.appendingPathComponent("Library/Safari")
-        if manager.fileExists(atPath: safari.appendingPathComponent("Bookmarks.plist").path) {
-            found.append(AshaImportSource(kind: .safari, name: "Safari", browser: "Safari", folder: safari))
-        }
+        if manager.fileExists(atPath: safari.path) { found.append(AshaImportSource(kind: .safari, name: "Safari", browser: "Safari", folder: safari)) }
+        add(.firefox, [("Firefox", "Firefox/Profiles")])
+        add(.chromium, [("Brave", "BraveSoftware/Brave-Browser"), ("Edge", "Microsoft Edge"), ("Arc", "Arc/User Data"), ("Opera", "com.operasoftware.Opera"),
+                        ("Opera GX", "com.operasoftware.OperaGX"), ("Vivaldi", "Vivaldi"), ("Yandex Browser", "Yandex/YandexBrowser"), ("Comet", "Comet"),
+                        ("Helium", "net.imput.helium"), ("Thorium", "Thorium"), ("Chromium", "Chromium")])
+        add(.firefox, [("Zen", "zen/Profiles"), ("LibreWolf", "librewolf/Profiles"), ("Floorp", "Floorp/Profiles"), ("Waterfox", "Waterfox/Profiles")])
         return found
     }
 
-    static func read(_ source: AshaImportSource, bookmarks: Bool = true, history: Bool = true) throws -> AshaImportBatch {
+    // Really opens the folder. Asking "may I?" first gets a plain no and no question to the person;
+    // opening is what makes macOS put up its Allow button, and this waits for the answer.
+    static func open(_ folder: URL) throws -> [URL] {
+        do { return try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) }
+        catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile { throw AshaImportError.nothingFound }
+        catch { throw AshaImportError.noAccess }
+    }
+
+    // The profile the browser itself opens first: the one used last.
+    static func chromiumProfile(in root: URL) throws -> URL {
+        let inside = try open(root)
+        func holds(_ url: URL) -> Bool { ["Bookmarks", "History"].contains { FileManager.default.fileExists(atPath: url.appendingPathComponent($0).path) } }
+        if holds(root) { return root }
+        if let data = try? Data(contentsOf: root.appendingPathComponent("Local State")), let state = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let name = (state["profile"] as? [String: Any])?["last_used"] as? String, !name.contains("/"), !name.hasPrefix("."), holds(root.appendingPathComponent(name)) {
+            return root.appendingPathComponent(name)
+        }
+        guard let first = inside.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }).first(where: holds) else { throw AshaImportError.nothingFound }
+        return first
+    }
+
+    static func read(_ source: AshaImportSource, bookmarks: Bool = true, history: Bool = true, tabs: Bool = true) throws -> AshaImportBatch {
         var batch = AshaImportBatch()
         switch source.kind {
         case .chromium:
-            guard FileManager.default.isReadableFile(atPath: source.folder.path) else { throw AshaImportError.noAccess }
-            if bookmarks, let data = try? Data(contentsOf: source.folder.appendingPathComponent("Bookmarks")) {
+            let profile = try chromiumProfile(in: source.folder)
+            if bookmarks, let data = try? Data(contentsOf: profile.appendingPathComponent("Bookmarks")) {
                 batch.bookmarks = chromiumBookmarks(data, browser: source.browser)
             }
-            if history { batch.history = chromiumHistory(source.folder.appendingPathComponent("History")) }
+            if history { batch.history = chromiumHistory(profile.appendingPathComponent("History")) }
+            if tabs { batch.tabs = AshaChromeTabs.read(profile: profile) }
         case .firefox:
             // A browser listed by its Profiles folder: pick the profile used most recently.
             if !FileManager.default.fileExists(atPath: source.folder.appendingPathComponent("places.sqlite").path) {
-                guard let profiles = try? FileManager.default.contentsOfDirectory(at: source.folder, includingPropertiesForKeys: [.contentModificationDateKey]) else { throw AshaImportError.noAccess }
+                let profiles = try open(source.folder)
                 let latest = profiles.filter { FileManager.default.fileExists(atPath: $0.appendingPathComponent("places.sqlite").path) }
                     .max { a, b in
                         let da = (try? a.appendingPathComponent("places.sqlite").resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
@@ -121,13 +127,12 @@ enum AshaImporter {
                 return try read(AshaImportSource(kind: .firefox, name: source.name, browser: source.browser, folder: latest), bookmarks: bookmarks, history: history)
             }
             let places = source.folder.appendingPathComponent("places.sqlite")
-            guard FileManager.default.isReadableFile(atPath: places.path) else { throw AshaImportError.noAccess }
             if bookmarks { batch.bookmarks = firefoxBookmarks(places, browser: source.browser) }
             if history { batch.history = firefoxHistory(places) }
         case .safari:
             let plist = source.folder.appendingPathComponent("Bookmarks.plist")
-            guard FileManager.default.isReadableFile(atPath: plist.path), let data = try? Data(contentsOf: plist) else { throw AshaImportError.noAccess }
-            if bookmarks { batch.bookmarks = safariBookmarks(data) }
+            _ = try open(source.folder)
+            if bookmarks, let data = try? Data(contentsOf: plist) { batch.bookmarks = safariBookmarks(data) }
             if history { batch.history = safariHistory(source.folder.appendingPathComponent("History.db")) }
         }
         if batch.isEmpty { throw AshaImportError.nothingFound }
@@ -210,7 +215,7 @@ enum AshaImporter {
     }
 
     static func chromiumHistory(_ file: URL) -> [AshaImportedVisit] {
-        query(file, "SELECT url, title, last_visit_time FROM urls WHERE hidden = 0 ORDER BY last_visit_time DESC LIMIT 5000") { row in
+        query(file, "SELECT url, title, last_visit_time FROM urls WHERE hidden = 0 ORDER BY last_visit_time DESC LIMIT 20000") { row in
             AshaImportedVisit(url: row.text(0), title: row.text(1), date: chromiumDate(row.double(2)))
         }
     }
@@ -247,7 +252,7 @@ enum AshaImporter {
     static func firefoxHistory(_ places: URL) -> [AshaImportedVisit] {
         query(places, """
             SELECT url, IFNULL(title, ''), last_visit_date FROM moz_places
-            WHERE last_visit_date IS NOT NULL AND hidden = 0 ORDER BY last_visit_date DESC LIMIT 5000
+            WHERE last_visit_date IS NOT NULL AND hidden = 0 ORDER BY last_visit_date DESC LIMIT 20000
             """) { row in
             AshaImportedVisit(url: row.text(0), title: row.text(1), date: Date(timeIntervalSince1970: row.double(2) / 1_000_000))
         }
@@ -282,7 +287,7 @@ enum AshaImporter {
         // Times count seconds from 2001.
         query(file, """
             SELECT i.url, IFNULL(v.title, ''), MAX(v.visit_time) FROM history_items i
-            JOIN history_visits v ON v.history_item = i.id GROUP BY i.id ORDER BY 3 DESC LIMIT 5000
+            JOIN history_visits v ON v.history_item = i.id GROUP BY i.id ORDER BY 3 DESC LIMIT 20000
             """) { row in
             AshaImportedVisit(url: row.text(0), title: row.text(1), date: Date(timeIntervalSinceReferenceDate: row.double(2)))
         }
@@ -449,15 +454,16 @@ enum AshaImportWindow {
         let sources = AshaImporter.sources()
         let alert = NSAlert()
         alert.messageText = ashaText("Import from Another Browser")
-        alert.informativeText = ashaText("Bookmarks and history come over directly. For passwords, export them from the other browser as a CSV file and choose it here.")
+        alert.informativeText = ashaText("Bookmarks, history and open tabs come over directly. For passwords, export them from the other browser as a CSV file and choose it here.")
         let picker = NSPopUpButton(frame: .zero, pullsDown: false)
         picker.addItems(withTitles: sources.map(\.name))
         if !sources.isEmpty { picker.menu?.addItem(.separator()) }
         picker.addItem(withTitle: ashaText("Exported File or Folder…"))
         let bookmarks = NSButton(checkboxWithTitle: ashaText("Bookmarks"), target: nil, action: nil)
         let history = NSButton(checkboxWithTitle: ashaText("History"), target: nil, action: nil)
-        bookmarks.state = .on; history.state = .on
-        let checks = NSStackView(views: [bookmarks, history]); checks.orientation = .horizontal; checks.spacing = 14
+        let tabs = NSButton(checkboxWithTitle: ashaText("Open Tabs"), target: nil, action: nil)
+        bookmarks.state = .on; history.state = .on; tabs.state = .on
+        let checks = NSStackView(views: [bookmarks, history, tabs]); checks.orientation = .horizontal; checks.spacing = 14
         let stack = NSStackView(views: [picker, checks]); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 10
         stack.frame = NSRect(x: 0, y: 0, width: 320, height: 56)
         picker.widthAnchor.constraint(equalToConstant: 320).isActive = true
@@ -469,15 +475,15 @@ enum AshaImportWindow {
             let index = picker.indexOfSelectedItem
             guard sources.indices.contains(index) else { chooseFile(for: window); return }
             let source = sources[index]
-            do {
-                var batch = try AshaImporter.read(source, bookmarks: bookmarks.state == .on, history: history.state == .on)
-                if bookmarks.state == .off { batch.bookmarks = [] }
-                if history.state == .off { batch.history = [] }
-                report(AshaImporter.apply(batch), from: source.name, for: window)
-            } catch AshaImportError.noAccess {
-                explainAccess(source, for: window)
-            } catch {
-                show(ashaText("Nothing to import"), ashaText("%@ has no bookmarks or history to bring over.", source.name), for: window)
+            let wanted = (bookmarks.state == .on, history.state == .on, tabs.state == .on)
+            bring(source, over: window, reading: { try AshaImporter.read($0, bookmarks: wanted.0, history: wanted.1, tabs: wanted.2) }) { read in
+                switch read {
+                case let .success(batch):
+                    openTabs?(batch.tabs, source.browser)
+                    report(AshaImporter.apply(batch), tabs: batch.tabs.count, from: source.name, for: window)
+                case .failure(AshaImportError.noAccess): break // they closed the panel: that is an answer
+                case .failure: show(ashaText("Nothing to import"), ashaText("%@ has no bookmarks or history to bring over.", source.name), for: window)
+                }
             }
         }
         if let window { alert.beginSheetModal(for: window, completionHandler: finish) } else { finish(alert.runModal()) }
@@ -496,31 +502,40 @@ enum AshaImportWindow {
         if let window { panel.beginSheetModal(for: window, completionHandler: finish) } else { finish(panel.runModal()) }
     }
 
-    private static func explainAccess(_ source: AshaImportSource, for window: NSWindow?) {
-        let alert = NSAlert()
-        alert.messageText = ashaText("macOS keeps %@'s data private", source.browser)
-        if source.kind == .safari {
-            alert.informativeText = ashaText("Either give Asha Full Disk Access in System Settings, or in Safari choose File → Export Browsing Data and pick the exported folder here.")
-        } else {
-            alert.informativeText = ashaText("Allow Asha to access data from other apps when macOS asks, or turn it on in System Settings → Privacy & Security. You can also export bookmarks from %@ and pick the file here.", source.browser)
-        }
-        alert.addButton(withTitle: ashaText("Choose Exported File…"))
-        alert.addButton(withTitle: ashaText("Open Privacy Settings"))
-        alert.addButton(withTitle: ashaText("Cancel"))
-        let finish: (NSApplication.ModalResponse) -> Void = { response in
-            switch response {
-            case .alertFirstButtonReturn: chooseFile(for: window)
-            case .alertSecondButtonReturn:
-                let pane = source.kind == .safari ? "Privacy_AllFiles" : "Privacy_AppBundles"
-                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") { NSWorkspace.shared.open(url) }
-            default: break
+    // Where the tabs go; the browser window sets it.
+    static var openTabs: (([AshaChromeTabs.Tab], String) -> Void)?
+
+    // Reads a browser. macOS may ask to allow it; if it says no by itself, for it remembers an old
+    // answer, the browser's own folder is shown ready to be chosen, and one button lets Asha in.
+    static func bring(_ source: AshaImportSource, over window: NSWindow?, reading read: @escaping (AshaImportSource) throws -> AshaImportBatch = { try AshaImporter.read($0) },
+                      done: @escaping (Result<AshaImportBatch, Error>) -> Void) {
+        func attempt(_ then: @escaping (Result<AshaImportBatch, Error>) -> Void) {
+            DispatchQueue.global(qos: .userInitiated).async {
+                let result = Result { try read(source) }
+                DispatchQueue.main.async { then(result) }
             }
         }
-        if let window { alert.beginSheetModal(for: window, completionHandler: finish) } else { finish(alert.runModal()) }
+        attempt { first in
+            guard case .failure(AshaImportError.noAccess) = first else { done(first); return }
+            let panel = NSOpenPanel()
+            panel.canChooseFiles = false
+            panel.canChooseDirectories = true
+            panel.allowsMultipleSelection = false
+            panel.directoryURL = source.folder
+            panel.message = ashaText("%@ is here. Press “Bring Everything”, there is nothing to choose.", source.browser)
+            panel.prompt = ashaText("Bring Everything")
+            let finish: (NSApplication.ModalResponse) -> Void = { answer in
+                // A folder inside the right one, or one above it, still means yes: macOS lets in what was chosen.
+                guard answer == .OK else { done(first); return }
+                attempt(done)
+            }
+            if let window { panel.beginSheetModal(for: window, completionHandler: finish) } else { finish(panel.runModal()) }
+        }
     }
 
-    private static func report(_ result: AshaImportResult, from name: String, for window: NSWindow?) {
+    private static func report(_ result: AshaImportResult, tabs: Int = 0, from name: String, for window: NSWindow?) {
         var lines: [String] = []
+        if tabs > 0 { lines.append(ashaText("Tabs: %d", tabs)) }
         if result.bookmarks > 0 { lines.append(ashaText("Bookmarks: %d", result.bookmarks)) }
         if result.history > 0 { lines.append(ashaText("History: %d pages", result.history)) }
         if result.passwords > 0 { lines.append(ashaText("Passwords: %d", result.passwords)) }

@@ -132,6 +132,12 @@ double ChromiumZoomLevel(double factor) {
 
 namespace {
 
+// Marks console lines that are really messages from the frame script.
+NSString *TellPrefix() {
+    static NSString *prefix = [NSString stringWithFormat:@"asha-page-%@:", NSUUID.UUID.UUIDString];
+    return prefix;
+}
+
 class AshaClient : public CefClient,
                    public CefLifeSpanHandler,
                    public CefDisplayHandler,
@@ -190,6 +196,10 @@ public:
 
     void OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, TransitionType) override {
         if (frame->IsMain()) [view_ mainFrameStarted];
+        if (NSString *script = AshaBlinkView.frameScript) {
+            NSString *code = [NSString stringWithFormat:@"{ const log = console.log.bind(console), tell = text => log('%@' + text);\n%@\n}", TellPrefix(), script];
+            frame->ExecuteJavaScript(code.UTF8String, "", 0);
+        }
     }
 
 private:
@@ -478,6 +488,10 @@ private:
     BOOL _closed;
 }
 
+static NSString *gFrameScript;
++ (NSString *)frameScript { return gFrameScript; }
++ (void)setFrameScript:(NSString *)script { gFrameScript = [script copy]; }
+
 - (instancetype)initWithURL:(NSURL *)url {
     self = [super initWithFrame:NSZeroRect];
     if (self) {
@@ -683,6 +697,14 @@ private:
 }
 
 - (BOOL)consoleMessage:(NSString *)message {
+#if ASHA_HAS_CEF
+    if ([message hasPrefix:TellPrefix()]) {
+        NSString *said = [message substringFromIndex:TellPrefix().length];
+        // Not from inside Chromium's own call: the answer may close this page.
+        dispatch_async(dispatch_get_main_queue(), ^{ if (!self->_closed) [self.delegate blinkView:self pageSaid:said]; });
+        return YES;
+    }
+#endif
     if (!_answerPrefix || ![message hasPrefix:_answerPrefix]) return NO;
     NSString *rest = [message substringFromIndex:_answerPrefix.length];
     NSRange colon = [rest rangeOfString:@":"];

@@ -62,22 +62,24 @@ const host = self.webkit?.messageHandlers?.asha, setup = self.ASHA || { language
 const tell = (type, value) => host?.postMessage({ type, value });
 const $ = id => document.getElementById(id), still = matchMedia("(prefers-reduced-motion:reduce)").matches;
 const T = {
-  ru: { skip: "пропустить", hi: "привет. я голубь.", lives: "живу в этом браузере. аренду не плачу.", duck: "поиск тут не гугл, а duckduckgo.", away: t => `доклад, ${t}`, quiet: t => `проверил в ${t}. тихо.`, watch: "за чем присмотреть?", sample: "пример доклада", samples: ["на github ответили на твой вопрос", "билеты киев — париж подешевели: 89 € → 71 €", "гугл не звонил"], name: "как тебя зовут?", look: n => `${n}. смотри, из чего я теперь сделан.`,
+  ru: { speaks: "президент голубь выступит в 23:59. репетиция?", spoke: "обращение президента голубя. включить?", skip: "пропустить", hi: "привет. я голубь.", lives: "живу в этом браузере. аренду не плачу.", duck: "поиск тут не гугл, а duckduckgo.", away: t => `доклад, ${t}`, quiet: t => `проверил в ${t}. тихо.`, watch: "за чем присмотреть?", sample: "пример доклада", samples: ["на github ответили на твой вопрос", "билеты киев — париж подешевели: 89 € → 71 €", "гугл не звонил"], name: "как тебя зовут?", look: n => `${n}. смотри, из чего я теперь сделан.`,
     engine: "на чём летаем?", webkit: "webkit, легче для мака", blink: "chromium, как у всех",
-    from: "откуда забрать закладки?", none: "ниоткуда", empty: "чистый лист. уважаю.", got: (b, h, s) => `${s}: закладок ${b}, страниц истории ${h}. съел.`, demo: "демо: ничего не читаю, цифры выдуманы.",
-    no: s => `macos не пускает меня в ${s}. позже: файл → импорт из другого браузера.`, zero: s => `в ${s} пусто. даже крошек нет.`, eat: s => `клюю ${s}…`,
+    from: "откуда всё забрать?", none: "ниоткуда", empty: "чистый лист. уважаю.", got: (b, h, s, t) => `${s}: ${t ? `вкладок ${t}, ` : ""}${b ? `закладок ${b}, ` : ""}страниц истории ${h}. съел.`, demo: "демо: ничего не читаю, цифры выдуманы.",
+    no: s => `ладно, ${s} не трогаю. передумаешь: файл → импорт из другого браузера.`, zero: s => `в ${s} пусто. даже крошек нет.`, eat: s => `клюю ${s}…`,
     stay: "мне остаться?", yes: "да", yes2: "конечно да", leave: "нет", stays: "правильно.", leaves: "ладно. но я запомнил. вернуть меня можно в browser://flags.",
     keys: [["⌘L", "адрес"], ["⌘K", "все команды"], ["⇧⌘R", "читать без мусора"]], done: "готово. гугл не в курсе.", go: "лети", where: n => n ? `куда летим, ${n}?` : "куда летим?",
     late: [(n, t) => `уже ${t}. может, на сегодня хватит${n}?`, n => `пора баиньки${n}`, n => `голубь уже спит. и ты ложись${n}`],
+    news: (v, s, p) => ({ new: `вышла asha ${v}. обновить?`, loading: `качаю asha ${v}… ${p}%`, installing: `распаковываю asha ${v}…`, ready: `asha ${v} готова. перезапустить?`, failed: `asha ${v} не встала. почему?` })[s], left: (h, m, y, n) => h || m > 1 ? `от ${y} осталось ${h ? h + " ч " : ""}${m} мин${n}` : `последняя минута ${y}${n}`, happy: (y, n) => `с ${y} годом${n}!`,
     home: "печатай что угодно, голубь соберётся из твоих слов", opened: "в настоящей Asha тут откроется сайт",
     google: "не знаю такого.", sudo: "ты и так тут главный.", coo: "курлык.", what: "не понял. выбери из списка." },
-  en: { skip: "skip", hi: "hi. i'm the pigeon.", lives: "i live in this browser. rent-free.", duck: "search here is duckduckgo, not google.", away: t => `report, ${t}`, quiet: t => `checked at ${t}. all quiet.`, watch: "what should i watch?", sample: "a sample report", samples: ["github: someone answered your question", "kyiv — paris tickets got cheaper: 89 € → 71 €", "google didn't call"], name: "what's your name?", look: n => `${n}. look what i'm made of now.`,
+  en: { speaks: "president pigeon speaks at 23:59. watch the rehearsal?", spoke: "president pigeon's new year address. play it?", skip: "skip", hi: "hi. i'm the pigeon.", lives: "i live in this browser. rent-free.", duck: "search here is duckduckgo, not google.", away: t => `report, ${t}`, quiet: t => `checked at ${t}. all quiet.`, watch: "what should i watch?", sample: "a sample report", samples: ["github: someone answered your question", "kyiv — paris tickets got cheaper: 89 € → 71 €", "google didn't call"], name: "what's your name?", look: n => `${n}. look what i'm made of now.`,
     engine: "what do we fly on?", webkit: "webkit, lighter on a mac", blink: "chromium, like everyone",
-    from: "where are your bookmarks?", none: "nowhere", empty: "a clean slate. respect.", got: (b, h, s) => `${s}: ${b} bookmarks, ${h} pages of history. eaten.`, demo: "demo: nothing is read, the numbers are made up.",
-    no: s => `macos won't let me into ${s}. later: file → import from another browser.`, zero: s => `${s} is empty. not even crumbs.`, eat: s => `pecking at ${s}…`,
+    from: "where do i get your stuff?", none: "nowhere", empty: "a clean slate. respect.", got: (b, h, s, t) => `${s}: ${t ? `${t} tabs, ` : ""}${b ? `${b} bookmarks, ` : ""}${h} pages of history. eaten.`, demo: "demo: nothing is read, the numbers are made up.",
+    no: s => `fine, i won't touch ${s}. changed your mind? file → import from another browser.`, zero: s => `${s} is empty. not even crumbs.`, eat: s => `pecking at ${s}…`,
     stay: "should i stay?", yes: "yes", yes2: "obviously yes", leave: "no", stays: "correct.", leaves: "fine. i'll remember this. browser://flags brings me back.",
     keys: [["⌘L", "address"], ["⌘K", "every command"], ["⇧⌘R", "read without the junk"]], done: "done. google doesn't know.", go: "fly", where: n => n ? `where to, ${n}?` : "where to?",
     late: [(n, t) => `it's ${t}. enough for today${n}?`, n => `time for bed${n}`, n => `the pigeon is asleep. you should be too${n}`],
+    news: (v, s, p) => ({ new: `asha ${v} is out. update?`, loading: `downloading asha ${v}… ${p}%`, installing: `unpacking asha ${v}…`, ready: `asha ${v} is ready. restart?`, failed: `asha ${v} didn't install. why?` })[s], left: (h, m, y, n) => h || m > 1 ? `${h ? h + " h " : ""}${m} min of ${y} left${n}` : `the last minute of ${y}${n}`, happy: (y, n) => `happy ${y}${n}!`,
     home: "type anything, the pigeon rebuilds itself from your words", opened: "in the real Asha a site opens here",
     google: "never heard of it.", sudo: "you're already in charge here.", coo: "coo.", what: "didn't get that. pick one from the list." }
 };
@@ -102,7 +104,7 @@ function place() {
   if (wide) { const s = Math.min(W * .44, H * .8); box = { x: W * .04, y: (H - s) / 2, s }; Object.assign(t, { left: W * .52 + "px", right: "40px", top: "50px", bottom: Math.max(40, H * .2) + "px" }); }
   else { const s = Math.min(W * .9, H * .44); box = { x: (W - s) / 2, y: Math.max(20, H * .05), s }; Object.assign(t, { left: "20px", right: "20px", top: box.y + s + 8 + "px", bottom: "20px" }); }
   if (shape === "home") { const below = 90 + $("rep").offsetHeight, s = Math.max(120, Math.min(W * .86, H * .66, H - below - 24, 620)); box = { x: (W - s) / 2, y: Math.max(10, (H - s - below) * .42), s }; $("home").style.top = box.y + s + 12 + "px"; }
-  if (shape === "home" && host) { const r = $("home").querySelector("label").getBoundingClientRect(), w = Math.min(520, W - 40); tell("line", { x: (W - w) / 2, y: r.bottom, w }); }
+  if (shape === "home" && host) { const r = $("home").querySelector("label").getBoundingClientRect(), w = Math.min(520, W - 40); tell("line", { x: (W - w) / 2, y: r.bottom, w }); greeted(); }
   if (shape === "big") { const s = Math.min(W, H) * .86; box = { x: (W - s) / 2, y: (H - s) / 2, s }; }
 }
 async function look() {
@@ -144,7 +146,45 @@ const wave = (u = .72, v = .34, p = 5) => { if (!still) waves.push({ u, v, r: 0,
 // ---- late at night he gets sleepy: the light goes down, his head drops, a few z's go up.
 // Typing wakes him.
 let late = 0, zs = [];
-const hourly = h => setup.bedtime === false ? 0 : h === 23 ? 1 : h < 2 ? 2 : h < 6 ? 3 : 0, DUSK = [1, .84, .62, .42], NOD = [0, 0, .1, .2];
+// New Year. From six in the evening he counts what is left, and nobody sends him to bed.
+// The last ten seconds he turns into the numbers themselves, at midnight goes up as
+// fireworks, comes down as the new year and is a pigeon again. "2027" typed in
+// the first week of the year (or on its eve) sets the fireworks off once more.
+const eve = (d = new Date()) => d.getMonth() === 11 && d.getDate() === 31, first = (d = new Date()) => d.getMonth() === 0 && d.getDate() === 1;
+const feast = (d = new Date()) => eve(d) ? d.getHours() >= 18 : first(d) && d.getHours() < 6;
+const coming = (d = new Date()) => d.getFullYear() + (d.getMonth() === 11 ? 1 : 0);
+let party = 0;
+// Every letter gets a place in a word drawn across the page.
+function form(text) {
+  const o = document.createElement("canvas"); o.width = 900; o.height = 400; const x = o.getContext("2d", { willReadFrequently: true }); x.font = '800 340px ui-monospace,"SF Mono",Menlo,Consolas,monospace'; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(text, 450, 210, 880);
+  const a = x.getImageData(0, 0, 900, 400).data, ink = (u, v) => a[((v | 0) * 900 + (u | 0)) * 4 + 3] > 120; let n = 0, l = 900, r = 0, t = 400, b = 0;
+  for (let v = 0; v < 400; v += 3) for (let u = 0; u < 900; u += 3) if (ink(u, v)) { n += 9; l = Math.min(l, u); r = Math.max(r, u); t = Math.min(t, v); b = Math.max(b, v); }
+  const gap = Math.sqrt(n / dots.length), spots = []; for (let v = t; v <= b; v += gap) for (let u = l; u <= r; u += gap) if (ink(u, v)) spots.push([u, v]);
+  const k = Math.min(W * .84 / (r - l), box.s * .8 / (b - t)), cx = box.x + box.s / 2, cy = box.y + box.s / 2;
+  dots.forEach((d, i) => { const p = spots[Math.floor(i * spots.length / dots.length)]; d.to = { x: Math.max((r - l) * k / 2 + 8, Math.min(W - (r - l) * k / 2 - 8, cx)) + (p[0] - (l + r) / 2) * k, y: cy + (p[1] - (t + b) / 2) * k }; }); wake(200);
+}
+const pigeonAgain = () => { for (const d of dots) d.to = null; wake(); };
+// Eight shells one after another: each pulls its letters together, then lets them go.
+function boom(rounds = 2) {
+  const shells = Array.from({ length: 8 * rounds }, (_, i) => ({ at: 20 + i * 15 + (i >= 8 ? 34 : 0), x: W * (.16 + .68 * ((i * .618 + .3) % 1)), y: H * (.12 + .34 * ((i * .381 + .2) % 1)), v: 5.5 + (i * .73 % 1) * 3.5 })), scale = Math.min(1.25, Math.max(.7, Math.min(W, H) / 760));
+  for (const d of dots) { const g = Math.random() * 8 | 0; d.shells = shells.filter((_, i) => i % 8 === g).map(s => { const a = Math.random() * 6.283, v = s.v * scale * (Math.random() < .7 ? .92 + Math.random() * .12 : Math.random()); return { at: s.at + clock, x: s.x, y: s.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1.2 }; }); }
+  wake(shells.at(-1).at + 200);
+}
+// And a minute before midnight he gives the address himself (address.js): it starts so
+// that his count ends with the year. Until then the line under him plays a rehearsal,
+// and for two days after it plays the recording.
+const season = (d = new Date()) => eve(d) || d.getMonth() === 0 && d.getDate() < 4;
+let spoken = 0, bringing = null;
+const bring = () => bringing ||= new Promise((ok, no) => { const s = document.createElement("script"); s.src = "address.js"; s.onload = ok; s.onerror = no; document.head.append(s); });
+const onAir = () => !!self.ashaAddress?.on;
+function speak(at, sound) { bring().then(() => { if (shape === "home" && !typing) return ashaAddress.play({ language: setup.language, name: setup.name || "", tabs: setup.tabs || 0, year: coming(at ? new Date(at - 1000) : new Date()), at, sound, done: () => { if (shape !== "home") return; party = 0; pigeonAgain(); type(typing); report(setup.report); } }); }).catch(() => { bringing = null; }); }
+async function midnight(from = 0) {
+  if (party || shape !== "home" || !dots.length) return; const id = ++partyId; party = 1; const y = String(from ? coming() : new Date().getFullYear()), on = () => id === partyId && shape === "home";
+  if (still) { respell(y); party = 0; return; }
+  dots.forEach(d => { d.to = null; d.next = y[Math.random() * 4 | 0]; d.wait = Math.random() * 20; d.turn = 1; }); boom(from ? 1 : 2); await sleep(from ? 3300 : 6000); if (!on()) return; form(y); wave(.5, .5, 3); await sleep(from ? 3200 : 5200); if (!on()) return; word = typing || time(); pigeonAgain(); respell(word); party = 0;
+}
+let partyId = 0;
+const hourly = h => setup.bedtime === false || feast() ? 0 : h === 23 ? 1 : h < 2 ? 2 : h < 6 ? 3 : 0, DUSK = [1, .84, .62, .42], NOD = [0, 0, .1, .2];
 const nod = () => typing ? 0 : NOD[late], dusk = () => typing ? 1 : DUSK[late];
 function pose() {
   const a = nod(); for (const c of cells) { const q = a * Math.max(0, Math.min(1, (.7 - c.v) / .14)), du = c.u - .5, dv = c.v - .7; c.x = .5 + du * Math.cos(q) - dv * Math.sin(q); c.y = .7 + du * Math.sin(q) + dv * Math.cos(q); }
@@ -162,9 +202,14 @@ function step() {
   const bob = shape === "home" ? 0 : Math.sin(clock / 48) * .004, open = talk * (.5 + .5 * Math.sin(clock * .55)) * .022;
   for (const d of dots) {
     let tx, ty;
+    if (d.shells?.length) {
+      const s = d.shells[0], t = clock - s.at;
+      if (t >= 0) { if (!t) { d.x = s.x; d.y = s.y; d.vx = s.vx; d.vy = s.vy; } d.vx *= .972; d.vy = d.vy * .972 + .055; d.x += d.vx; d.y += d.vy; d.spark = Math.max(0, 1 - t / 72); if (t > 72) { d.shells.shift(); d.spark = undefined; } if (d.turn && d.wait-- <= 0) { d.ch = d.next; d.turn = 0; } continue; }
+      if (t > -16) { d.vx = (s.x - d.x) * .24; d.vy = (s.y - d.y) * .24; d.x += d.vx; d.y += d.vy; continue; }
+    }
     if (shape === "bar") { tx = d.bx; ty = d.by; }
-    else { const head = d.c.v < .68 ? 1 : 0; tx = box.x + d.c.x * box.s; ty = box.y + (d.c.y + bob * head + (d.c.beak ? open : 0)) * box.s; }
-    const k = shape === "bar" ? .05 : d.k;
+    else { const head = d.c.v < .68 ? 1 : 0; tx = box.x + d.c.x * box.s; ty = box.y + (d.c.y + bob * head + (d.c.beak ? open : 0)) * box.s; if (d.to) { tx = d.to.x; ty = d.to.y; } }
+    const k = shape === "bar" ? .05 : d.to ? .09 : d.k;
     d.vx += (tx - d.x) * k; d.vy += (ty - d.y) * k;
     if (shape !== "bar") for (const w of waves) { const du = d.c.u - w.u, dv = d.c.v - w.v, q = Math.hypot(du, dv) || 1, e = 1 - Math.abs(q - w.r) / .07; if (e > 0) { d.vx += du / q * e * w.p * .16; d.vy += dv / q * e * w.p * .16; } }
     if (ptr && shape !== "bar") { const dx = d.x - ptr.x, dy = d.y - ptr.y, q = Math.hypot(dx, dy) || 1, R = Math.max(54, box.s * .16); if (q < R) { const f = (1 - q / R) * 5.5; d.vx += dx / q * f; d.vy += dy / q * f; } }
@@ -182,6 +227,7 @@ function draw(now) {
   for (const d of dots) {
     const s = sprite(d.ch); let a = shape === "bar" ? 1 : .3 + .7 * Math.min(1, d.c.ink * 1.25);
     if (d.c.lens && sweep >= 0) { const q = Math.abs(d.c.u + d.c.v * .5 - (.5 + sweep * .4)); if (q < .035) a *= .08; }
+    if (d.to) a = Math.max(a, .85); if (d.spark !== undefined) a = Math.min(1, d.spark * 1.6) * (.75 + .25 * Math.sin(clock * .9 + d.c.u * 90));
     if (fade < 1) a *= fade; if (shape === "home") a *= still ? dusk() : glow; g.globalAlpha = a;
     if (d.turn && d.wait <= 0) { const h = Math.abs(d.turn * 2 - 1); g.drawImage(s, d.x - s.w / 2, d.y - s.w / 2 * h, s.w, s.w * h); } else g.drawImage(s, d.x - s.w / 2, d.y - s.w / 2, s.w, s.w);
   }
@@ -238,7 +284,7 @@ addEventListener("keydown", e => {
 addEventListener("pointerdown", e => { if (shape === "home" || e.target.closest("button")) return; if (asking) { if (!e.target.closest("canvas")) input.focus({ preventScroll: true }); } else hurry = true; });
 
 let gotImport = null, gotSources = null;
-self.asha = { imported: r => gotImport?.(r), sources: r => gotSources?.(r), type: t => type(t), report: r => { setup.report = r; report(r); }, dress(s) { Object.assign(setup, s); L = T[setup.language] || T.en; tone(s.colors || {}); sprites.clear(); home(); } };
+self.asha = { imported: r => gotImport?.(r), sources: r => gotSources?.(r), type: t => type(t), report: r => { setup.report = r; report(r); }, update: u => { setup.update = u; if (shape === "home" && !fresh() && setup.report) report(setup.report); }, land, dress(s) { Object.assign(setup, s); L = T[setup.language] || T.en; tone(s.colors || {}); sprites.clear(); home(); } };
 const eat = n => { if (still) return; for (let i = 0; i < n; i++) crumbs.push({ text: ["★", ".com", "https", "/", "★", ".org", "www", "?q="][i % 8], sx: W + 20, sy: H * (Math.random() * .3 - .05), x: W + 20, y: 0, t: 0, wait: i * 3 + Math.random() * 10 }); };
 
 async function start() {
@@ -265,7 +311,7 @@ async function start() {
     else {
       const s = all[i], wait = host ? new Promise(r => { gotImport = r; }) : Promise.resolve({ bookmarks: 214, history: 3870 });
       tell("import", i); await say(L.eat(s), id); eat(46); const [r] = await Promise.all([wait, sleep(still ? 0 : 3300)]); gotImport = null; if (id !== run) return;
-      await say(r.error === "access" ? L.no(s) : r.error ? L.zero(s) : L.got(r.bookmarks, r.history, s), id); if (!host) await say(L.demo, id);
+      await say(r.error === "access" ? L.no(s) : r.error ? L.zero(s) : L.got(r.bookmarks, r.history, s, r.tabs), id); if (!host) await say(L.demo, id);
     }
   }
   await say(L.duck, id); await say(L.stay, id); const stay = await ask(id, [L.yes, L.yes2, L.leave]); if (id !== run) return; tell("pigeon", stay < 2);
@@ -291,13 +337,33 @@ async function finish(skipped) {
   });
   shape = "bar"; await sleep(1050); if (id !== run) return;
   $("where").textContent = L.where(name); $("bar").classList.add("on"); for (let i = 0; i < 14 && !still; i++) { fade = 1 - i / 13; await sleep(24); } fade = 0; dots = [];
-  await sleep(1100); if (id !== run) return; if (host) tell("finish", false); else { $("bar").className = ""; home(); $("again").hidden = false; }
+  await sleep(700); if (id !== run) return; if (host) tell("finish", false); else { $("bar").className = ""; home(); $("again").hidden = false; }
+}
+// Where the line under the pigeon stands, for the bar of the first run to come down on.
+function greeted() {
+  requestAnimationFrame(() => { if (shape !== "home" || typing) return; const c = $("hc").getBoundingClientRect(), t = $("typed").getBoundingClientRect(), f = getComputedStyle($("typed"));
+    if (t.width) tell("greet", { x: c.left, y: Math.min(c.top, t.top), w: t.right - c.left, h: Math.max(c.bottom, t.bottom) - Math.min(c.top, t.top), caret: c.width, gap: t.left - c.right, tall: c.height, size: parseFloat(f.fontSize), text: $("typed").textContent, color: f.color, ink: getComputedStyle($("hc")).backgroundColor }); });
+}
+// The outline melts and its words travel to that line.
+function land(to) {
+  const bar = $("bar"), caret = bar.querySelector(".caret"), words = $("where"), r = bar.getBoundingClientRect(), css = (e, s) => Object.assign(e.style, s);
+  css(bar, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px", transform: "none", boxSizing: "border-box", overflow: "visible", fontSize: getComputedStyle(bar).fontSize });
+  css(words, { whiteSpace: "pre", overflow: "visible" }); bar.offsetWidth;
+  const how = ".5s cubic-bezier(.3,.7,.2,1)"; css(bar, { transition: "all " + how }); css(caret, { transition: "all " + how, animation: "none" }); css(words, { transition: "color " + how });
+  if (to.text) words.textContent = to.text;
+  css(bar, { left: to.x + "px", top: to.y + "px", width: to.w + "px", height: to.h + "px", padding: "0", borderWidth: "0", borderColor: "transparent", fontSize: to.size + "px" });
+  css(caret, { width: to.caret + "px", height: to.tall + "px", margin: "0 " + to.gap + "px 0 0", background: to.ink }); css(words, { color: to.color });
 }
 // ---- the start page: the pigeon is made of the time, or of what is being typed
 // What the pigeon noticed while nobody was looking. New lines are typed out once.
 let told = 0;
+// A new version of Asha gets one line above the rest. While it downloads, only the number changes.
+const news = () => { const u = setup.update; return u?.version ? L.news(u.version, u.state, u.percent) : ""; };
+function fresh() { const b = $("rep").querySelector(".new"); if (!b || !news()) return false; b.textContent = news(); return true; }
 async function report(r) {
   const el = $("rep"), id = ++told, note = t => { const p = document.createElement("p"); p.textContent = t; el.append(p); }; el.textContent = "";
+  if (news()) { const b = document.createElement("button"); b.className = "ask new"; b.textContent = news(); b.onclick = () => tell("update", true); el.append(b); }
+  if (season()) { const b = document.createElement("button"); b.className = "ask"; b.textContent = eve() ? L.speaks : L.spoke; b.onclick = () => speak(0, true); el.append(b); }
   if (r?.kind === "none") { const b = document.createElement("button"); b.className = "ask"; b.textContent = L.watch; b.onclick = () => tell("watch", true); el.append(b); }
   if (r?.kind === "quiet") note(L.quiet(r.time));
   if (r?.kind === "lines") {
@@ -322,15 +388,25 @@ async function home() {
   // Gathers from close by, so a new tab is never kept waiting.
   const l = letters(); dots = cells.map((c, i) => ({ c, ch: l[i % l.length], x: box.x + c.x * box.s + (Math.random() - .5) * 260, y: box.y + c.y * box.s + (Math.random() - .5) * 260, vx: 0, vy: 0, k: .05 + Math.random() * .05, turn: 0, wait: 0 }));
   $("bar").className = ""; $("home").className = "on"; $("go").value = ""; $("hint").textContent = host ? "" : L.home; type(""); sweep = 0; report(host ? setup.report : { kind: "lines", sample: true, fresh: true, lines: L.samples }); wake();
-  clearInterval(minute); let beat = 0; minute = setInterval(() => { const now = hourly(new Date().getHours()); if (now !== late) { late = now; pose(); if (!typing) type(""); wake(); } if (++beat % 14 === 3) snore(); if (!typing && word !== time()) { respell(time()); wake(); } }, 1000);
+  party = 0; partyId++; { const d = new Date(); if (first(d) && !d.getHours() && d.getMinutes() < 5) setTimeout(() => midnight(), 900); }
+  clearInterval(minute); let beat = 0, told = -1; minute = setInterval(() => { const now = hourly(new Date().getHours()); if (now !== late) { late = now; pose(); if (!typing) type(""); wake(); } if (++beat % 14 === 3) snore();
+    { const d = new Date(), zero = new Date(d.getFullYear() + 1, 0, 1).getTime(), left = (zero - d) / 1000;
+      if (onAir()) return; if (eve(d) && left < 90 && !still) bring().catch(() => { bringing = null; });
+      if (eve(d) && left < 31 && left > 3 && spoken !== zero && !typing && !still && !document.hidden) { spoken = zero; speak(zero, false); return; } }
+    { const d = new Date(), sec = 60 - d.getSeconds(); if (eve(d) || first(d)) { if (told !== d.getMinutes() && !typing) { told = d.getMinutes(); type(""); }
+      if (eve(d) && d.getHours() === 23 && d.getMinutes() === 59 && sec <= 10 && !typing && !still) { form(String(sec)); party = 2; return; }
+      if (party === 2) { party = 0; if (first(d)) { type(""); midnight(); } else pigeonAgain(); } } if (party) return; } if (!typing && word !== time()) { respell(time()); wake(); } }, 1000);
 }
-const greet = () => { const n = name || setup.name || ""; return late ? L.late[late - 1](n && ", " + n, time().trim()) : L.where(n); };
+const greet = () => { const n = name || setup.name || ""; const d = new Date(), c = n && ", " + n; if (first(d)) return L.happy(d.getFullYear(), c); if (eve(d) && d.getHours() >= 18) { const m = 1440 - d.getHours() * 60 - d.getMinutes(); return L.left(m / 60 | 0, m % 60, d.getFullYear(), c); }
+  return late ? L.late[late - 1](n && ", " + n, time().trim()) : L.where(n); };
 function type(text) {
   // Asha sends the rest of the address it would complete, shown dim after the caret.
-  const rest = text?.rest || ""; text = String(text?.text ?? text ?? "").slice(0, 200); const t = $("typed"), had = typing; typing = text; t.textContent = text || " " + greet(); t.className = text ? "" : "dim"; $("ghost").textContent = text ? rest : "";
+  const rest = text?.rest || ""; text = String(text?.text ?? text ?? "").slice(0, 200); const t = $("typed"), had = typing; typing = text; if (text) self.ashaAddress?.stop(); t.textContent = text || " " + greet(); t.className = text ? "" : "dim"; $("ghost").textContent = text ? rest : "";
   $("hc").style.order = text ? 1 : 0; $("hc").style.width = text ? "2px" : ""; $("ghost").style.order = 2;
   if (!text !== !had) { zs = []; pose(); wake(); }
   if (shape === "home" && text.trim() !== had.trim()) { respell(text.trim() || time()); if (text) wave(.72, .34, 1.6); wake(); }
+  if (shape === "home" && text && party === 2) { party = 0; pigeonAgain(); }
+  if (shape === "home" && text.trim() === String(coming()) && had.trim() !== text.trim() && (eve() || new Date().getMonth() === 0 && new Date().getDate() < 8)) midnight(1);
 }
 $("go").addEventListener("input", e => type(e.target.value));
 $("home").addEventListener("pointerdown", e => { if (host && !e.target.closest("#rep")) { e.preventDefault(); tell("focus", true); } });

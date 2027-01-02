@@ -175,6 +175,8 @@ enum AshaChatParser {
         case "run_javascript": return ashaText("Running a script")
         case "document": return ashaText("Working on the document")
         case "mods": return ashaText("Changing Asha itself")
+        case "site_view": return ashaText("Learning the site")
+        case "site_control": return ashaText("Changing the site")
         case "tabs": return ashaText("Arranging tabs")
         case "selection": return ashaText("Reading the selection")
         default: return tool
