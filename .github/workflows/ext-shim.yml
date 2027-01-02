@@ -45,7 +45,8 @@ jobs:
             python3 -c 'import json,sys; t=open(sys.argv[1]).read().split("\n",1)[1]; d=json.loads(t); e=d.get("exception",{}); print(e.get("type"), e.get("signal"), d.get("termination",{}).get("indicator")); th=[x for x in d.get("threads",[]) if x.get("triggered")][0]; imgs=d.get("usedImages",[])
           for fr in th["frames"][:14]: print("  ", imgs[fr["imageIndex"]].get("name","?") if fr.get("imageIndex") is not None and fr["imageIndex"]<len(imgs) else "?", fr.get("symbol","?"))' "$f" 2>&1 | head -18; done; true
       - name: Asha still builds with the shim
-        if: always() && matrix.os == 'macos-26'
+        if: always()
+        continue-on-error: ${{ matrix.os != 'macos-26' }}
         run: |
           native/browser/build.sh > out/asha-build.log 2>&1 || true
           grep -E "error|nearly matches" out/asha-build.log | head -60 || true

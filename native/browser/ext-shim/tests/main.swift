@@ -182,13 +182,19 @@ func runTest(_ key: String, _ env: Env) async -> (Bool, String) {
         await env.load("/react.html")
         _ = await env.waitFor("return { ok: !!window.__REACT_DEVTOOLS_GLOBAL_HOOK__, detail: '' };", seconds: 10)
         let available = AshaDevTools.isAvailable(for: env.webView)
+        let windowsBefore = NSApp.windows.filter(\.isVisible).count
         let opened = AshaDevTools.perform(.show, on: env.webView)
-        let end = Date().addingTimeInterval(20)
-        while Date() < end {
-            if let line = env.log.first(where: { $0.hasPrefix("js.devtools") }) { return (true, "inspector opened; " + line) }
+        var visibleAt = -1.0
+        let start = Date()
+        while Date().timeIntervalSince(start) < 25 {
+            if visibleAt < 0, AshaDevTools.isVisible(for: env.webView) { visibleAt = Date().timeIntervalSince(start) }
+            let lines = env.log.filter { $0.hasPrefix("js.devtools") }
+            if lines.contains(where: { $0.contains("panel created") }) { return (true, "inspector opened; " + lines.joined(separator: "; ")) }
             await env.sleep(0.5)
         }
-        return (false, "inspector available \(available), opened \(opened), visible \(AshaDevTools.isVisible(for: env.webView)); React's DevTools page never loaded")
+        let windowsAfter = NSApp.windows.filter(\.isVisible).count
+        let lines = env.log.filter { $0.hasPrefix("js.devtools") }
+        return (false, "inspector available \(available), opened \(opened), visible after \(visibleAt < 0 ? "never" : String(format: "%.1fs", visibleAt)), windows \(windowsBefore)->\(windowsAfter); " + (lines.isEmpty ? "React's DevTools page never loaded" : lines.joined(separator: "; ")))
 
     case "vue":
         await env.load("/vue.html")

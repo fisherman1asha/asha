@@ -20,6 +20,15 @@ enum AshaDevTools {
         return webView.value(forKey: "_inspector") as? NSObject
     }
 
+    /// WebKit opens its inspector only when "developer extras" are on, the
+    /// same switch that adds Inspect Element to a page's context menu.
+    static func enableDeveloperExtras(_ webView: WKWebView) {
+        let preferences = webView.configuration.preferences
+        if preferences.responds(to: NSSelectorFromString("_setDeveloperExtrasEnabled:")) {
+            preferences.setValue(true, forKey: "developerExtrasEnabled")
+        }
+    }
+
     /// True when this macOS's WebKit has the in-app inspector.
     static func isAvailable(for webView: WKWebView) -> Bool {
         guard let inspector = inspector(of: webView) else { return false }
@@ -35,6 +44,7 @@ enum AshaDevTools {
     @discardableResult
     static func perform(_ action: Action, on webView: WKWebView) -> Bool {
         if #available(macOS 13.3, *) { webView.isInspectable = true }
+        enableDeveloperExtras(webView)
         guard let inspector = inspector(of: webView) else { return false }
         let selector = NSSelectorFromString(action.rawValue)
         guard inspector.responds(to: selector) else { return false }
