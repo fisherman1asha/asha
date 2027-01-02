@@ -152,6 +152,17 @@ func runTest(_ key: String, _ env: Env) async -> (Bool, String) {
         }
         return result
 
+    case "ubo":
+        // Full uBlock Origin: network blocking and element hiding, told apart.
+        await env.load("/ads.html")
+        await env.sleep(8)
+        await env.load("/ads.html")
+        return await env.waitFor("""
+            if (window.adState === 'pending') return {ok:false, detail:'pending'};
+            const slot = document.getElementById('ad-slot'); const hidden = !slot || getComputedStyle(slot).display === 'none';
+            return { ok: window.adState === 'blocked', detail: 'ad script ' + window.adState + ', ad element hidden ' + hidden };
+            """, seconds: 15)
+
     case "darkreader":
         await env.load("/plain.html")
         return await env.waitFor("""
