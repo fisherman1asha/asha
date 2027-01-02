@@ -12,7 +12,7 @@ mkdir -p "$WORK"
 
 xcrun swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos15.4" \
   "$SHIM/AshaExtShim.swift" "$HERE/main.swift" \
-  -framework AppKit -framework WebKit -framework AVFoundation \
+  -framework AppKit -framework WebKit -framework AVFoundation -framework NaturalLanguage \
   -o "$WORK/runner" 2>&1 | tee "$OUT/build.log" | grep -E "error|nearly matches" || true
 [ -x "$WORK/runner" ] || { echo "runner didn't build"; exit 1; }
 

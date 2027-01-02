@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import NaturalLanguage
 import WebKit
 
 // What Asha adds on top of WKWebExtension so that Chrome extensions do their job.
@@ -650,6 +651,22 @@ final class AshaExtTab: NSObject, WKWebExtensionTab {
     func close(for context: WKWebExtensionContext, completionHandler: @escaping ((any Error)?) -> Void) {
         shim.closeTab(self)
         completionHandler(nil)
+    }
+
+    // tabs.detectLanguage: the language the page says it is in, else the
+    // language most of its text is in, as macOS recognizes it.
+    func detectWebpageLocale(for context: WKWebExtensionContext, completionHandler: @escaping (Locale?, (any Error)?) -> Void) {
+        guard let webView else { completionHandler(nil, NSError(domain: "Asha", code: 41)); return }
+        webView.evaluateJavaScript("[document.documentElement.lang || '', (document.body ? document.body.innerText : '').slice(0, 3000)]") { result, error in
+            let parts = result as? [String] ?? []
+            var language = parts.first ?? ""
+            if language.isEmpty, parts.count > 1, !parts[1].isEmpty {
+                let recognizer = NLLanguageRecognizer()
+                recognizer.processString(parts[1])
+                language = recognizer.dominantLanguage?.rawValue ?? ""
+            }
+            completionHandler(language.isEmpty ? nil : Locale(identifier: language), language.isEmpty ? error : nil)
+        }
     }
 
     func takeSnapshot(using configuration: WKSnapshotConfiguration, for context: WKWebExtensionContext, completionHandler: @escaping (NSImage?, (any Error)?) -> Void) {

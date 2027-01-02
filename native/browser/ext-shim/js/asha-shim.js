@@ -100,7 +100,17 @@
     const text = detail && typeof detail === 'object'
       ? `${detail.name || 'Error'}: ${detail.message || JSON.stringify(detail)}\n${(detail.stack || '').split('\n').slice(0, 3).join('\n')}`
       : String(detail);
-    try { send('log', kind, [text.slice(0, 600), String(g.location && g.location.pathname)]).catch(() => {}); } catch (_) {}
+    const where = /((?:webkit-extension|safari-web-extension):\/\/[^\s)]+?):(\d+):(\d+)/.exec(text);
+    const sendIt = (snippet) => {
+      try { send('log', kind, [text.slice(0, 600) + (snippet ? `\n  at: ${snippet}` : ''), String(g.location && g.location.pathname)]).catch(() => {}); } catch (_) {}
+    };
+    if (!where || typeof fetch !== 'function') return sendIt('');
+    // The extension's own code around the error, so the log shows what it called.
+    fetch(where[1]).then((r) => r.text()).then((code) => {
+      const line = code.split('\n')[+where[2] - 1] || '';
+      const col = +where[3];
+      sendIt(line.slice(Math.max(0, col - 120), col + 80));
+    }).catch(() => sendIt(''));
   };
   if (typeof g.addEventListener === 'function') {
     g.addEventListener('error', (e) => report('error', e.error || e.message));
@@ -137,6 +147,111 @@
         } });
         Object.defineProperty(ev, '__ashaWrapped', { value: true });
       } catch (_) {}
+    }
+  }
+
+  // Single functions and constants WebKit lacks inside namespaces it has.
+  const fill = (ns, name, made) => {
+    if (!ns || name in ns) return;
+    try { ns[name] = made; } catch (_) { try { Object.defineProperty(ns, name, { value: made, configurable: true }); } catch (_) {} }
+  };
+  if (chrome.scripting) {
+    fill(chrome.scripting, 'ExecutionWorld', { ISOLATED: 'ISOLATED', MAIN: 'MAIN' });
+    fill(chrome.scripting, 'StyleOrigin', { AUTHOR: 'AUTHOR', USER: 'USER' });
+  }
+  for (const action of [chrome.action, chrome.browserAction]) {
+    if (!action) continue;
+    // Asha shows the badge text but not its colour, so the colour is only kept.
+    const colors = new Map();
+    fill(action, 'setBadgeTextColor', value(({ color, tabId } = {}) => { colors.set(tabId ?? -1, color); }));
+    fill(action, 'getBadgeTextColor', value(({ tabId } = {}) => colors.get(tabId ?? -1) ?? [255, 255, 255, 255]));
+  }
+  if (chrome.tabs) {
+    // Asha's tab answers this natively (AshaExtTab.detectWebpageLocale); older
+    // WebKit has no tabs.detectLanguage at all.
+    fill(chrome.tabs, 'TAB_ID_NONE', -1);
+  }
+  // WebKit's runtime.getURL('') gives nothing; Chrome gives the extension's root.
+  if (chrome.runtime && typeof chrome.runtime.getURL === 'function') {
+    const getURL = chrome.runtime.getURL.bind(chrome.runtime);
+    const root = () => (g.location && g.location.origin ? g.location.origin + '/' : '');
+    const fixed = (path) => { const url = getURL(path); return url || (root() + String(path || '').replace(/^\//, '')); };
+    try { Object.defineProperty(chrome.runtime, 'getURL', { configurable: true, value: fixed }); } catch (_) {}
+    if (browser && browser.runtime && browser.runtime !== chrome.runtime) { try { Object.defineProperty(browser.runtime, 'getURL', { configurable: true, value: fixed }); } catch (_) {} }
+  }
+
+  // WebKit refuses a listener that a non-persistent background adds after its
+  // first run ("can only be registered during startup"); Chrome takes it. The
+  // shim keeps such listeners itself. The events they were for are remembered,
+  // and on every later start the shim registers one listener of its own for
+  // each of them right away, which hands the event to the late listeners.
+  const LATE_KEY = '__ashaLateEvents';
+  const late = new Map();
+  const lateEvent = (path) => {
+    if (late.has(path)) return late.get(path);
+    const set = new Set();
+    late.set(path, set);
+    return set;
+  };
+  const eventAt = (path) => path.split('.').reduce((o, k) => (o ? o[k] : undefined), chrome);
+  const hookLate = (path) => {
+    const ev = eventAt(path);
+    const set = lateEvent(path);
+    if (!ev || ev.__ashaLate) return;
+    try {
+      ev.__ashaLateAdd.call(ev, (...args) => { let result; for (const fn of set) { const r = fn(...args); if (r !== undefined) result = r; } return result; });
+    } catch (_) {}
+    Object.defineProperty(ev, '__ashaLate', { value: true });
+  };
+  const wrapLate = (path, ev) => {
+    if (!ev || typeof ev.addListener !== 'function' || ev.__ashaLateAdd) return;
+    const add = ev.addListener;
+    const remove = ev.removeListener;
+    try {
+      Object.defineProperty(ev, '__ashaLateAdd', { value: add });
+      Object.defineProperty(ev, 'addListener', { configurable: true, value(fn, ...rest) {
+        try { return add.call(this, fn, ...rest); } catch (error) {
+          if (!/during startup/.test(String(error && error.message))) throw error;
+          lateEvent(path).add(fn);
+          if (!ev.__ashaLate) {
+            report('late-listener', `${path} added after startup; kept by Asha, works from the next start`);
+            chrome.storage && chrome.storage.local && chrome.storage.local.get(LATE_KEY, (got) => {
+              const list = new Set((got && got[LATE_KEY]) || []);
+              if (!list.has(path)) { list.add(path); chrome.storage.local.set({ [LATE_KEY]: [...list] }); }
+            });
+          }
+        }
+      } });
+      if (typeof remove === 'function') Object.defineProperty(ev, 'removeListener', { configurable: true, value(fn) { lateEvent(path).delete(fn); try { return remove.call(this, fn); } catch (_) {} } });
+    } catch (_) {}
+  };
+  const isServiceWorker = typeof g.ServiceWorkerGlobalScope === 'function' && g instanceof g.ServiceWorkerGlobalScope;
+  const isBackgroundPage = !isServiceWorker && g.document && chrome.extension && typeof chrome.extension.getBackgroundPage === 'function' && (() => { try { return chrome.extension.getBackgroundPage() === g; } catch (_) { return false; } })();
+  if (isServiceWorker || isBackgroundPage) {
+    for (const ns of ['tabs', 'windows', 'webNavigation', 'runtime', 'storage', 'alarms', 'action', 'browserAction', 'contextMenus', 'menus', 'commands', 'cookies', 'webRequest', 'permissions', 'scripting', 'declarativeNetRequest']) {
+      let obj;
+      try { obj = chrome[ns]; } catch (_) { continue; }
+      if (!obj) continue;
+      for (const name of Object.keys(obj).concat(Object.getOwnPropertyNames(Object.getPrototypeOf(obj) || {}))) {
+        if (!/^on[A-Z]/.test(name)) continue;
+        let ev;
+        try { ev = obj[name]; } catch (_) { continue; }
+        wrapLate(`${ns}.${name}`, ev);
+      }
+    }
+    // Registered synchronously, as WebKit requires. A worker can't read the
+    // remembered list in time (storage answers later), so the tab and
+    // navigation events that extensions most often add late are always
+    // covered; a background page also gets every event remembered before.
+    const common = ['tabs.onUpdated', 'tabs.onRemoved', 'tabs.onActivated', 'tabs.onCreated', 'tabs.onReplaced',
+      'windows.onFocusChanged', 'windows.onRemoved', 'webNavigation.onBeforeNavigate', 'webNavigation.onCommitted', 'webNavigation.onCompleted'];
+    let remembered = [];
+    try { remembered = JSON.parse((g.localStorage && g.localStorage.getItem(LATE_KEY)) || '[]'); } catch (_) {}
+    for (const path of new Set(common.concat(remembered))) hookLate(path);
+    if (chrome.storage && chrome.storage.local && g.localStorage) {
+      chrome.storage.local.get(LATE_KEY, (got) => {
+        try { g.localStorage.setItem(LATE_KEY, JSON.stringify((got && got[LATE_KEY]) || [])); } catch (_) {}
+      });
     }
   }
 

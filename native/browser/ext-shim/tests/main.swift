@@ -252,6 +252,12 @@ func runTest(_ key: String, _ env: Env) async -> (Bool, String) {
         let end = Date().addingTimeInterval(10)
         while Date() < end && env.popup?.popupWebView == nil { await env.sleep(0.3) }
         guard let popup = env.popup?.popupWebView else { return (false, "popup wasn't shown") }
+        // Cookie-Editor asks for access to the site first, as in Chrome: press "This site".
+        _ = await env.waitFor("""
+            const b = [...document.querySelectorAll('button, a, [role=button]')].find(e => /^\\s*this site\\s*$/i.test(e.textContent));
+            if (b) b.click();
+            return { ok: !!b || document.body.innerText.includes('asha_test'), detail: b ? 'pressed This site' : 'no request button' };
+            """, seconds: 6, in: popup)
         return await env.waitFor("return { ok: document.body.innerText.includes('asha_test'), detail: document.body.innerText.replace(/\\s+/g, ' ').slice(0, 300) };", seconds: 12, in: popup)
 
     case "tampermonkey":
