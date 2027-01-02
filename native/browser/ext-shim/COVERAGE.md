@@ -2,9 +2,9 @@
 
 Made by `native/browser/ext-shim/api/coverage.py` from a test run on a GitHub macOS runner. It lists every function and event of Chrome's extension API (from the @types/chrome declarations, which follow Chrome's reference) and what an extension page in Asha really has.
 
-Measured on macOS 26.7.3 (GitHub runner, Apple silicon), Jan 2, 2027. On macOS 15.8 Apple has 2 functions fewer.
+Measured on macOS 26.7.3 (GitHub runner, Apple silicon), Jan 2, 2027.
 
-**151 of 415 functions and events are real:** 128 come from Apple (WKWebExtension in WebKit), 23 from Asha's ext-shim. 136 more answer without doing anything, 8 always fail with a reason, 120 are missing. Deprecated ones aren't counted.
+**153 of 415 functions and events are real:** 130 come from Apple (WKWebExtension in WebKit), 23 from Asha's ext-shim. 138 more answer without doing anything, 8 always fail with a reason, 116 are missing. Deprecated ones aren't counted.
 
 "Native" means WebKit has the function. For tabs and windows it returns real data only because the shim tells WebKit about Asha's tabs and windows.
 
@@ -34,7 +34,7 @@ Asha uses Apple's WKWebExtensionController for everything it has. The shim only 
 | `devtools.inspectedWindow` | 0/5 | 0 | 0 | 0 | 0 | 5 | reload, eval, getResources, onResourceAdded, onResourceContentCommitted |
 | `notifications` | 5/10 | 0 | 5 | 5 | 0 | 0 | getAll, getPermissionLevel, update, onPermissionLevelChanged, onShowSettings (deprecated) |
 | `system.storage` | 0/5 | 0 | 0 | 3 | 0 | 2 | getInfo, ejectDevice, getAvailableCapacity, onAttached, onDetached |
-| `action` | 14/18 | 14 | 0 | 0 | 0 | 4 | getBadgeTextColor, getUserSettings, setBadgeTextColor, onUserSettingsChanged |
+| `action` | 14/18 | 14 | 0 | 2 | 0 | 2 | getBadgeTextColor, getUserSettings, setBadgeTextColor, onUserSettingsChanged |
 | `devtools.panels` | 0/4 | 0 | 0 | 0 | 0 | 4 | create, setOpenResourceHandler, setThemeChangeHandler, openResource |
 | `idle` | 0/4 | 0 | 0 | 4 | 0 | 0 | queryState, setDetectionInterval, getAutoLockDelay, onStateChanged |
 | `sessions` | 0/4 | 0 | 0 | 4 | 0 | 0 | getRecentlyClosed, getDevices, restore, onChanged |
@@ -44,7 +44,6 @@ Asha uses Apple's WKWebExtensionController for everything it has. The shim only 
 | `devtools.network` | 0/3 | 0 | 0 | 0 | 0 | 3 | getHAR, onRequestFinished, onNavigated |
 | `power` | 0/3 | 0 | 0 | 2 | 0 | 1 | requestKeepAwake, releaseKeepAwake, reportActivity |
 | `tabCapture` | 1/4 | 0 | 1 | 2 | 1 | 0 | capture, getCapturedTabs, onStatusChanged |
-| `commands` | 0/2 | 0 | 0 | 0 | 0 | 2 | getAll, onCommand |
 | `desktopCapture` | 0/2 | 0 | 0 | 1 | 1 | 0 | chooseDesktopMedia, cancelChooseDesktopMedia |
 | `devtools.performance` | 0/2 | 0 | 0 | 0 | 0 | 2 | onProfilingStarted, onProfilingStopped |
 | `devtools.recorder` | 0/2 | 0 | 0 | 0 | 0 | 2 | createView, registerRecorderExtensionPlugin |
@@ -60,6 +59,7 @@ Asha uses Apple's WKWebExtensionController for everything it has. The shim only 
 | `topSites` | 0/1 | 0 | 0 | 1 | 0 | 0 | get |
 | `windows` | 10/11 | 10 | 0 | 0 | 0 | 1 | onBoundsChanged |
 | `alarms` | 6/6 | 6 | 0 | 0 | 0 | 0 | - |
+| `commands` | 2/2 | 2 | 0 | 0 | 0 | 0 | - |
 | `contextMenus` | 5/5 | 5 | 0 | 0 | 0 | 0 | - |
 | `declarativeContent` | 1/1 | 1 | 0 | 0 | 0 | 0 | - |
 | `dom` | 1/1 | 1 | 0 | 0 | 0 | 0 | - |
@@ -68,4 +68,5 @@ Asha uses Apple's WKWebExtensionController for everything it has. The shim only 
 | `storage` | 1/1 | 1 | 0 | 0 | 0 | 0 | - |
 
 Not counted: `browserAction` and `pageAction` (Manifest V2 only, gone in Chrome's Manifest V3 too); ChromeOS only, private, or never shipped: `audio`, `browserAction`, `certificateProvider`, `declarativeWebRequest`, `documentScan`, `enterprise.deviceAttributes`, `enterprise.hardwarePlatform`, `enterprise.login`, `enterprise.networkingAttributes`, `enterprise.platformKeys`, `fileBrowserHandler`, `fileSystemProvider`, `input.ime`, `loginState`, `mimeHandler`, `pageAction`, `platformKeys`, `printerProvider`, `printing`, `printingMetrics`, `publicSuffix`, `systemLog`, `vpnProvider`, `wallpaper`, `webAuthenticationProxy`.
+
 
