@@ -217,8 +217,20 @@
   const lateSet = (path) => { if (!late.has(path)) late.set(path, new Set()); return late.get(path); };
   const natives = new Map();
   const hooked = new Set();
+  // A namespace or event object read earlier may be stale by the time it is
+  // used, so WebKit's own objects are always read again from the root.
+  const ourObjects = new WeakSet();
+  const liveNative = (path) => {
+    const entry = natives.get(path);
+    if (!entry) return undefined;
+    try {
+      const v = nsOf(entry.root, entry.nsName)[entry.name];
+      if (v && !ourObjects.has(v) && !v.__ashaWrapper && typeof v.addListener === 'function') return v;
+    } catch (_) {}
+    return entry.ev;
+  };
   const hookLate = (path) => {
-    const ev = natives.get(path);
+    const ev = liveNative(path);
     if (!ev || hooked.has(path)) return;
     hooked.add(path);
     const set = lateSet(path);
@@ -230,9 +242,9 @@
     let ev;
     try { ev = obj[name]; } catch (_) { return; }
     if (!ev || typeof ev.addListener !== 'function' || ev.__ashaWrapper || ev.__asha) return;
-    if (!natives.has(path)) natives.set(path, ev);
+    if (!natives.has(path)) natives.set(path, { root, nsName, name, ev });
     const add = (fn, rest) => {
-      try { return ev.addListener(fn, ...rest); } catch (error) {
+      try { return liveNative(path).addListener(fn, ...rest); } catch (error) {
         const message = String(error && error.message);
         if (nsName === 'webRequest' && Array.isArray(rest[1]) && rest[1].some((x) => UNSUPPORTED_EXTRA.includes(x))) {
           const kept = rest[1].filter((x) => !UNSUPPORTED_EXTRA.includes(x));
@@ -254,10 +266,11 @@
     const wrapper = {
       __ashaWrapper: true,
       addListener(fn, ...rest) { return add(fn, rest); },
-      removeListener(fn) { lateSet(path).delete(fn); try { return ev.removeListener(fn); } catch (_) {} },
-      hasListener(fn) { if (lateSet(path).has(fn)) return true; try { return ev.hasListener(fn); } catch (_) { return false; } },
-      hasListeners() { if (lateSet(path).size) return true; try { return ev.hasListeners ? ev.hasListeners() : false; } catch (_) { return false; } },
+      removeListener(fn) { lateSet(path).delete(fn); try { return liveNative(path).removeListener(fn); } catch (_) {} },
+      hasListener(fn) { if (lateSet(path).has(fn)) return true; try { return liveNative(path).hasListener(fn); } catch (_) { return false; } },
+      hasListeners() { if (lateSet(path).size) return true; try { const live = liveNative(path); return live.hasListeners ? live.hasListeners() : false; } catch (_) { return false; } },
     };
+    ourObjects.add(wrapper);
     // A proxy goes in front only for the namespaces in PROXY_OK.
     setMember(obj, name, wrapper, root, nsName);
   };
@@ -267,7 +280,8 @@
       let obj;
       try { obj = root[nsName]; } catch (_) { continue; }
       if (!obj || typeof obj !== 'object') continue;
-      const names = new Set(Object.keys(obj).concat(Object.getOwnPropertyNames(Object.getPrototypeOf(obj) || {})));
+      // WebKit doesn't always list its events as properties, so Chrome's list counts too.
+      const names = new Set(Object.keys(obj).concat(Object.getOwnPropertyNames(Object.getPrototypeOf(obj) || {}), CHROME_EVENTS[nsName] || []));
       for (const name of names) if (/^on[A-Z]/.test(name)) wrapEvent(obj, nsName, name, root);
     }
     // uBlock Origin calls this after changing its filters; with nothing to
@@ -292,10 +306,11 @@
         return out;
       };
       // Called on WebKit's own object: its functions refuse a proxy as "this".
+      const liveNs = () => { const v = root[nsName]; return v && !ourObjects.has(v) ? v : ns; };
       const originalCreate = ns.create;
       const originalUpdate = ns.update;
-      const create = (props, ...rest) => originalCreate.call(ns, clean(props), ...rest);
-      const update = (id, props, ...rest) => originalUpdate.call(ns, id, clean(props), ...rest);
+      const create = (props, ...rest) => { const live = liveNs(); return (live.create && !live.create.__ashaMenus ? live.create : originalCreate).call(live, clean(props), ...rest); };
+      const update = (id, props, ...rest) => { const live = liveNs(); return (live.update && live.update !== update ? live.update : originalUpdate).call(live, id, clean(props), ...rest); };
       Object.defineProperty(create, '__ashaMenus', { value: true });
       setMember(ns, 'create', create, root, nsName);
       if (typeof ns.update === 'function') setMember(ns, 'update', update, root, nsName);
@@ -326,17 +341,29 @@
   // Namespaces whose members couldn't be set directly get a proxy in their
   // place on chrome/browser; if even that can't be set, chrome and browser
   // themselves are replaced by proxies.
+  // The proxy holds no namespace object of its own: every read goes to the
+  // namespace WebKit hands out now, and its functions run on that object.
   const proxyFor = (root, key, ns) => {
     const extra = overridesFor(root, key);
-    return new Proxy(ns, {
-      get(target, prop) {
+    const live = () => { let v; try { v = root[key]; } catch (_) {} return v && !ourObjects.has(v) ? v : ns; };
+    const made = new Proxy({}, {
+      get(_, prop) {
         if (extra.has(prop)) return extra.get(prop);
-        const v = Reflect.get(target, prop, target);
+        const target = live();
+        const v = target[prop];
         return typeof v === 'function' && !v.__asha ? v.bind(target) : v;
       },
-      has(target, prop) { return extra.has(prop) || Reflect.has(target, prop); },
-      set(target, prop, v) { extra.set(prop, v); return true; },
+      has(_, prop) { return extra.has(prop) || prop in live(); },
+      set(_, prop, v) { extra.set(prop, v); return true; },
+      ownKeys() { return [...new Set(Reflect.ownKeys(live()).concat([...extra.keys()]))]; },
+      getOwnPropertyDescriptor(_, prop) {
+        if (extra.has(prop)) return { value: extra.get(prop), configurable: true, enumerable: true, writable: true };
+        const d = Reflect.getOwnPropertyDescriptor(live(), prop);
+        return d ? Object.assign({}, d, { configurable: true }) : undefined;
+      },
     });
+    ourObjects.add(made);
+    return made;
   };
   const installNamespaces = () => {
     let how = [];
