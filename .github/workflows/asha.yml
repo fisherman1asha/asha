@@ -1,0 +1,179 @@
+name: Asha
+
+# On every pull request and push to main: build Asha on a Mac, run the tests,
+# start the app and check that a page and a second tab load (screenshots are
+# attached to the run), and pack Asha.dmg.
+#
+# On a push to main, if native/browser/Info.plist has a newer version than the
+# one the site announces in latest.json, the same Asha.dmg is published as the
+# GitHub release v<version>, and latest.json on gh-pages is updated so the
+# updater inside Asha offers it. A merge that doesn't change the version
+# releases nothing.
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths-ignore: ['README*.md', 'shots/**']
+  workflow_dispatch:
+    inputs:
+      allow_major:
+        description: 'Allow the first number of the version to change (0.x -> 1.0)'
+        type: boolean
+        default: false
+
+concurrency:
+  group: asha-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      release: ${{ steps.version.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode
+        run: |
+          sw_vers
+          latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$latest"
+          xcodebuild -version
+
+      - name: Version
+        id: version
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/gh-pages/latest.json" -o latest.json || echo '{}' > latest.json
+          python3 -I native/browser/ci/version.py native/browser/Info.plist latest.json "${{ inputs.allow_major || false }}" | tee -a "$GITHUB_OUTPUT"
+
+      - name: CEF from cache
+        id: cef
+        uses: actions/cache/restore@v4
+        with:
+          path: native/browser/vendor/cef
+          key: cef-${{ hashFiles('native/browser/fetch-cef.sh') }}-macos-26
+
+      - name: Fetch CEF (Blink)
+        run: |
+          command -v ninja >/dev/null || brew install ninja
+          native/browser/fetch-cef.sh
+
+      # Saved right away, so a later failed step doesn't throw the download away.
+      - name: Keep CEF
+        if: steps.cef.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: native/browser/vendor/cef
+          key: cef-${{ hashFiles('native/browser/fetch-cef.sh') }}-macos-26
+
+      - name: Build Asha
+        id: build
+        run: |
+          native/browser/build.sh
+          app="Asha Browser.app"
+          built=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
+          test "$built" = "${{ steps.version.outputs.version }}"
+          test -d "$app/Contents/Frameworks/Chromium Embedded Framework.framework"
+          "$app/Contents/MacOS/AshaBrowser" --self-test
+
+      - name: Tests
+        id: tests
+        timeout-minutes: 30
+        run: |
+          native/browser/ci/run-tests.sh out/tests
+          status=$?
+          cat out/tests/tests.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+        shell: bash {0}
+
+      - name: Start Asha, open a page and a tab
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: native/browser/ci/smoke.sh "Asha Browser.app" out/smoke
+
+      # Packed even when a test failed, so packing is checked too; the job
+      # still fails, and a failed job releases nothing.
+      - name: Asha.dmg
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          gh release download --repo "${{ github.repository }}" --pattern Asha.dmg --dir previous || true
+          native/browser/ci/make-dmg.sh "Asha Browser.app" Asha.dmg previous/Asha.dmg
+          shasum -a 256 Asha.dmg
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Check Asha.dmg
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          mkdir -p mnt
+          hdiutil attach -nobrowse -readonly -noautoopen -mountpoint mnt Asha.dmg >/dev/null
+          ls -la mnt
+          inside=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "mnt/Asha Browser.app/Contents/Info.plist")
+          hdiutil detach mnt -quiet
+          test "$inside" = "${{ steps.version.outputs.version }}"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: checks
+          path: |
+            out/smoke/*.png
+            out/smoke/*.log
+            out/smoke/*.ips
+            out/tests/*.log
+            out/tests/tests.md
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        with:
+          name: Asha.dmg
+          path: Asha.dmg
+
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.build.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: Asha.dmg
+
+      - name: GitHub release
+        run: |
+          tag="${{ needs.build.outputs.tag }}"
+          notes=native/browser/RELEASE_NOTES.md
+          if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
+          gh release create "$tag" Asha.dmg --target "$GITHUB_SHA" --title "Asha ${{ needs.build.outputs.version }}" "$@"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Tell the updater (latest.json on the site)
+        run: |
+          tag="${{ needs.build.outputs.tag }}"
+          size=$(stat -c %s Asha.dmg)
+          sum=$(sha256sum Asha.dmg | cut -d' ' -f1)
+          git fetch origin gh-pages
+          git worktree add pages origin/gh-pages
+          cd pages
+          python3 -I - "$tag" "$size" "$sum" "${{ github.repository }}" <<'PY'
+          import json, sys
+          tag, size, digest, repo = sys.argv[1:]
+          latest = {"tag_name": tag, "assets": [{
+              "name": "Asha.dmg", "size": int(size), "digest": "sha256:" + digest,
+              "browser_download_url": f"https://github.com/{repo}/releases/download/{tag}/Asha.dmg"}]}
+          open("latest.json", "w").write(json.dumps(latest, indent=1) + "\n")
+          PY
+          cat latest.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add latest.json
+          git commit -m "latest.json: Asha ${{ needs.build.outputs.version }}"
+          git push origin HEAD:gh-pages

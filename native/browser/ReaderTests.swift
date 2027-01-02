@@ -1,9 +1,16 @@
 import AppKit
+import CoreML
 import WebKit
 
 // Runs in WebKit and AppKit with no visible window, no Dock icon and no focus.
 @main struct ReaderTests {
     static func spin(_ seconds: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+    // A slower Mac (GitHub's, for one) can still be loading after 0.8 s.
+    static func settle(_ view: WKWebView) {
+        spin(0.8)
+        let limit = Date().addingTimeInterval(10)
+        while view.isLoading, Date() < limit { spin(0.05) }
+    }
 
     static func main() {
         NSApplication.shared.setActivationPolicy(.prohibited)
@@ -22,7 +29,7 @@ import WebKit
         let view = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 900), configuration: configuration)
         func read(_ html: String, base: String = "https://example.org/a/b") -> AshaReaderDocument? {
             view.loadHTMLString(html, baseURL: URL(string: base))
-            spin(0.8)
+            settle(view)
             var result: AshaReaderDocument?, done = false
             AshaReader.extract(from: view, resources: resources) { result = $0; done = true }
             while !done { spin(0.01) }
@@ -76,7 +83,7 @@ import WebKit
         // The shipped model runs, quickly enough to use on a real page.
         let probe = view
         probe.loadHTMLString(page, baseURL: URL(string: "https://example.org/a/b"))
-        spin(0.8)
+        settle(probe)
         var rows: [[String: Any]]?, gotRows = false
         probe.callAsyncJavaScript(resources.blocks, arguments: [:], in: nil, in: .page) { result in
             if case let .success(value) = result { rows = value as? [[String: Any]] }
@@ -84,13 +91,24 @@ import WebKit
         }
         while !gotRows { spin(0.01) }
         let started = Date()
-        guard let rows, let scored = AshaReader.scores(for: rows, modelURL: resources.modelURL), scored.count == rows.count else { fatalError("model must score blocks") }
+        guard let rows else { fatalError("the blocks script returned nothing") }
+        // Loose text has no features and no score of its own (see AshaReader.keep), so
+        // scores line up with the rows that have features, not with every row.
+        let featured = rows.indices.filter { rows[$0]["features"] is [String: NSNumber] }
+        guard let scores = AshaReader.scores(for: rows, modelURL: resources.modelURL), scores.count == featured.count else {
+            let withFeatures = featured.count
+            var loading = "loads"
+            do { _ = try MLModel(contentsOf: resources.modelURL!) } catch { loading = "does not load: \(error)" }
+            fatalError("model must score blocks: \(rows.count) rows, \(withFeatures) with features, the model \(loading)")
+        }
         print(String(format: "model: %d blocks in %.0f ms", rows.count, Date().timeIntervalSince(started) * 1000))
+        var scored = [Int: Double]()
+        for (place, row) in featured.enumerated() { scored[row] = scores[place] }
         let footer = rows.firstIndex { ($0["text"] as? String)?.hasPrefix("Подвал") == true }
         let paragraph = rows.firstIndex { ($0["text"] as? String)?.hasPrefix("Это настоящий абзац") == true }
-        print("scores: paragraph", paragraph.map { scored[$0] } ?? -1, "footer", footer.map { scored[$0] } ?? -1)
-        precondition(paragraph.map { scored[$0] >= AshaReader.keepScore } == true, "a real paragraph must be kept")
-        precondition(footer.map { scored[$0] < scored[paragraph!] } ?? true, "a footer must score lower")
+        print("scores: paragraph", paragraph.flatMap { scored[$0] } ?? -1, "footer", footer.flatMap { scored[$0] } ?? -1)
+        precondition(paragraph.flatMap { scored[$0] }.map { $0 >= AshaReader.keepScore } == true, "a real paragraph must be kept")
+        precondition(footer.flatMap { scored[$0] }.map { $0 < scored[paragraph!]! } ?? true, "a footer must score lower")
         var built: String?, gotBuilt = false
         probe.callAsyncJavaScript("return JSON.stringify(globalThis.__ashaReaderBuild(indices));", arguments: ["indices": [paragraph!]], in: nil, in: .page) { result in
             if case let .success(value) = result { built = value as? String }
@@ -106,7 +124,7 @@ import WebKit
 
         // Text that stands beside blocks, with no element of its own, is not lost.
         probe.loadHTMLString("<!doctype html><title>x</title><ul><li>Пункт со вложенным<ul><li>Внутри</li></ul></li></ul><div>Голый <b>текст</b><p>Абзац</p></div>", baseURL: URL(string: "https://example.org/"))
-        spin(0.8)
+        settle(probe)
         var loose: [AshaReaderPiece]?
         probe.callAsyncJavaScript(resources.blocks, arguments: [:], in: nil, in: .page) { result in
             if case let .success(value) = result { loose = (value as? [[String: Any]])?.compactMap(AshaReaderPiece.init) } else { loose = [] }
