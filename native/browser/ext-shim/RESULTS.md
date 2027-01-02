@@ -21,12 +21,12 @@ Each extension is downloaded from the Chrome Web Store during the test and must 
 | Picture-in-Picture (by Google) | broken | broken | no error reported, video doesn't enter picture in picture |
 | GoFullPage | broken | broken | takes the first screenshot, then stops |
 | OneTab | broken | broken | its page doesn't open after a click |
-| Tampermonkey | broken | broken | WebKit refuses a listener it adds after startup |
+| Tampermonkey | broken | broken | WebKit refuses a tab listener it adds after startup; Asha's wrapper can't get in front of WebKit's tabs object without breaking other extensions |
 | Volume Master | broken | broken | needs tab audio capture, which WebKit has no API for |
 | Return YouTube Dislike | broken | broken | no counts on YouTube |
 | Google Translate | broken | broken | no translate button on selected text |
 | JSON Formatter | broken | broken | the test can't download it from the store yet |
-| uBlock Origin (full, MV2) | broken | broken | stops at webNavigation.onCreatedNavigationTarget, which WebKit lacks |
+| uBlock Origin (full, MV2) | broken | broken | starts without errors now, but blocks nothing: it blocks through webRequest, and WebKit's webRequest can only watch requests |
 
 On macOS 15.8 the results are the same except Wappalyzer, which works only on 26.7.
 
