@@ -340,14 +340,26 @@
     const manifest = chrome.runtime && chrome.runtime.getManifest ? chrome.runtime.getManifest() : {};
     const page = manifest.devtools_page && '/' + String(manifest.devtools_page).replace(/^\//, '');
     if (page && g.location && g.location.pathname === page) {
-      report('devtools', `devtools page loaded, chrome.devtools ${chrome.devtools ? 'present' : 'missing'}`);
+      // The inspector's pages may not reach Asha directly, so the message
+      // also goes to the extension's background, which passes it on.
+      const tell = (text) => {
+        report('devtools', text);
+        try { const p = chrome.runtime.sendMessage({ __ashaLog: ['devtools', text] }); if (p && p.catch) p.catch(() => {}); } catch (_) {}
+      };
+      const keys = chrome.devtools ? Object.keys(chrome.devtools).join(',') : '';
+      tell(`devtools page loaded, chrome.devtools ${chrome.devtools ? 'present (' + keys + ')' : 'missing'}`);
       const panels = chrome.devtools && chrome.devtools.panels;
       if (panels && typeof panels.create === 'function') {
         const create = panels.create.bind(panels);
-        try {
-          panels.create = (title, ...rest) => { report('devtools', `panel created: ${title}`); return create(title, ...rest); };
-        } catch (_) {}
+        const wrapped = (title, ...rest) => { tell(`panel created: ${title}`); return create(title, ...rest); };
+        try { panels.create = wrapped; } catch (_) {}
+        if (chrome.devtools.panels.create !== wrapped) tell('panels.create could not be watched');
       }
+      g.addEventListener && g.addEventListener('error', (e) => tell('error: ' + (e.message || e.error)));
+    } else if (page && chrome.runtime && chrome.runtime.onMessage) {
+      chrome.runtime.onMessage.addListener((message) => {
+        if (message && Array.isArray(message.__ashaLog)) report(String(message.__ashaLog[0]), String(message.__ashaLog[1]));
+      });
     }
   } catch (_) {}
 
