@@ -189,7 +189,7 @@ func runTest(_ key: String, _ env: Env) async -> (Bool, String) {
         while Date().timeIntervalSince(start) < 25 {
             if visibleAt < 0, AshaDevTools.isVisible(for: env.webView) { visibleAt = Date().timeIntervalSince(start) }
             let lines = env.log.filter { $0.hasPrefix("js.devtools") }
-            if lines.contains(where: { $0.contains("panel created") }) { return (true, "inspector opened; " + lines.joined(separator: "; ")) }
+            if lines.contains(where: { $0.contains("panel ready") }) { return (true, "inspector opened; " + lines.joined(separator: "; ")) }
             await env.sleep(0.5)
         }
         let windowsAfter = NSApp.windows.filter(\.isVisible).count

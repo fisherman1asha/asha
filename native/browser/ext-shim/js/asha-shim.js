@@ -351,7 +351,19 @@
       const panels = chrome.devtools && chrome.devtools.panels;
       if (panels && typeof panels.create === 'function') {
         const create = panels.create.bind(panels);
-        const wrapped = (title, ...rest) => { tell(`panel created: ${title}`); return create(title, ...rest); };
+        // Chrome lets the icon be an empty string (React DevTools passes ""),
+        // WebKit refuses it: use the extension's own icon instead.
+        const icons = manifest.icons || {};
+        const sizes = Object.keys(icons).sort((a, b) => b - a);
+        const fallbackIcon = sizes.length ? '/' + String(icons[sizes[0]]).replace(/^\//, '') : '';
+        const wrapped = (title, iconPath, pagePath, callback) => {
+          tell(`panel created: ${title}`);
+          const icon = iconPath || fallbackIcon;
+          const done = (panel) => { tell(`panel ready: ${title}`); return panel; };
+          if (typeof callback === 'function') return create(title, icon, pagePath, (panel) => { done(panel); callback(panel); });
+          const result = create(title, icon, pagePath);
+          return result && typeof result.then === 'function' ? result.then(done) : result;
+        };
         try { panels.create = wrapped; } catch (_) {}
         if (chrome.devtools.panels.create !== wrapped) tell('panels.create could not be watched');
       }
